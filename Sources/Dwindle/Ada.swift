@@ -17,9 +17,12 @@ enum Bicim {
     }
 }
 
-enum Hal { case kapali, ust, acik }
+enum Hal {
+    case kapali, ust, acik, ayar
+    var genis: Bool { self == .acik || self == .ayar }
+}
 
-/// Üç hâlin yerleşimi. Aynı halkalar taşındığı için hap panele büyür gibi görünür.
+/// Hâllerin yerleşimi. Aynı halkalar taşındığı için hap panele büyür gibi görünür.
 struct Yerlesim {
     struct Hucre {
         var halka: CGRect
@@ -35,13 +38,20 @@ struct Yerlesim {
         CGSize(width: 24 + 116 * CGFloat(max(adet, 1)) + (adet == 0 ? 116 : 0), height: adet == 0 ? 76 : adlar ? 202 : 186)
     }
 
+    static func ayarBoyu(_ adet: Int) -> CGSize { CGSize(width: max(24 + 116 * CGFloat(adet), 440), height: 238) }
+
+    /// Sütunların sol kenarı. Az araç varken ayar satırları sütunlardan geniştir; halkalar ortalanır.
+    static func sol(_ hal: Hal, _ i: Int, _ adet: Int) -> CGFloat {
+        (hal == .ayar ? (ayarBoyu(adet).width - 116 * CGFloat(adet)) / 2 : 12) + 116 * CGFloat(i)
+    }
+
     init(_ hal: Hal, _ degerler: [BarDegeri], adlar: Bool = false) {
-        if hal == .acik {
-            boy = Self.panelBoyu(degerler.count, adlar: adlar)
+        if hal.genis {
+            boy = hal == .ayar ? Self.ayarBoyu(degerler.count) : Self.panelBoyu(degerler.count, adlar: adlar)
             kose = 28
             hucreler = degerler.indices.map {
-                Hucre(halka: CGRect(x: 34 + CGFloat($0) * 116, y: 18, width: 72, height: 72), logo: 26,
-                      metinX: 70 + CGFloat($0) * 116, metinGorunur: false)
+                Hucre(halka: CGRect(x: Self.sol(hal, $0, degerler.count) + 22, y: 18, width: 72, height: 72), logo: 26,
+                      metinX: Self.sol(hal, $0, degerler.count) + 58, metinGorunur: false)
             }
             return
         }
@@ -84,10 +94,36 @@ struct Yerlesim {
     }
 }
 
-/// Hap ve panel. Siyah zemin ve sabit renkler, Dynamic Island gibi iki görünümde de aynı kalması için.
+/// Zemin ve sabit renkler. Hap, menü barının rengi ne olursa olsun kendi zemininde okunur.
+struct Tema {
+    let zemin, yazi, gri, soluk, icHalka, kirmizi, dugme, secili: Color
+    /// Halkanın boş kısmı: dış, iç.
+    let iz: (Color, Color)
+    /// Açık zemin açık duvar kâğıdında kaybolmasın diye ince kenar.
+    let kenar: Color
+    let koyu: Bool
+
+    init(koyu: Bool) {
+        self.koyu = koyu
+        if koyu {
+            zemin = .black; yazi = .white; gri = Color(white: 0.72); soluk = Color(white: 0.55); icHalka = Color(white: 0.6)
+            kirmizi = Color(red: 1, green: 0.4, blue: 0.35); dugme = Color(white: 0.17); secili = Color(white: 0.39)
+            iz = (.white.opacity(0.24), .white.opacity(0.16)); kenar = .clear
+        } else {
+            zemin = .white; yazi = Color(white: 0.115); gri = Color(white: 0.385); soluk = Color(white: 0.56); icHalka = Color(white: 0.525)
+            kirmizi = Color(red: 0.843, green: 0, blue: 0.082); dugme = Color(white: 0.925); secili = .white
+            iz = (.black.opacity(0.13), .black.opacity(0.09)); kenar = .black.opacity(0.22)
+        }
+    }
+}
+
+/// Hap, panel ve ayarlar.
 struct AdaGorunumu: View {
     let hal: Hal
     var ajanlar = Ajan.allCases
+    /// Ayarlarda gizli olanlar da görünür.
+    var kurulu: [Ajan] = []
+    var tema = Tema(koyu: true)
     let olcumler: [Ajan: Olcum]
     var hatalar: [Ajan: OkumaHatasi] = [:]
     var olculuyor = false
@@ -95,122 +131,194 @@ struct AdaGorunumu: View {
     var arandi = true
     var logolar = Logo.hepsi
     var yenile: () -> Void = {}
+    var ayarlar: Ayarlar?
+    var ayarAc: () -> Void = {}
+    var ayarKapat: () -> Void = {}
+    /// Son görünen araç gizlenemez; o zaman false döner.
+    var aracDegistir: (Ajan) -> Bool = { _ in true }
 
-    static let kirmizi = Color(red: 1, green: 0.4, blue: 0.35)
-    static let gri = Color(white: 0.72)
+    @State private var bilgi: String?
 
     var body: some View {
-        let degerler = ajanlar.map { BarDegeri(olcumler[$0], simdi: simdi) }
+        let ayar = hal == .ayar, acik = hal == .acik
+        let liste = ayar ? kurulu : ajanlar
+        let degerler = liste.map { BarDegeri(olcumler[$0], simdi: simdi) }
         // Sade simge tek başına tanınmaz; o zaman panelde adlar da yazar.
-        let adlar = ajanlar.contains { logolar[$0] == nil }
+        let adlar = liste.contains { logolar[$0] == nil }
         let y = Yerlesim(hal, degerler, adlar: adlar)
-        let acik = hal == .acik
         ZStack(alignment: .topLeading) {
-            ForEach(Array(ajanlar.enumerated()), id: \.element) { i, ajan in
+            ForEach(Array(liste.enumerated()), id: \.element) { i, ajan in
                 let h = y.hucreler[i], d = degerler[i]
                 let grup = olcumler[ajan]?.gruplar.first
                 let bes = grup?.besSaat?.yuzde(simdi), hafta = grup?.hafta?.yuzde(simdi)
-                // Kapalıyken barın değeri, açıkken dışta 5 saat.
-                let dis = acik ? bes : d.yuzde
-                let disRenk: Color = d.soluk ? Color(white: 0.55) : (dis ?? 100) <= BarDegeri.azSiniri ? Self.kirmizi : .white
+                let gizli = ayar && !ajanlar.contains(ajan)
+                // Kapalıyken barın değeri, açıkken dışta 5 saat. 5 saatlik limiti olmayan ajanda tek halka uzun dönemindir.
+                let tek = bes == nil, dis = hal.genis ? bes ?? hafta : d.yuzde
+                let disRenk: Color = d.soluk ? tema.soluk : (dis ?? 100) <= BarDegeri.azSiniri ? tema.kirmizi : tema.yazi
                 ZStack {
-                    halka(dis, renk: disRenk, kalinlik: acik ? 5.5 : 2.2, zemin: 0.24)
-                    halka(hafta, renk: (hafta ?? 100) <= BarDegeri.azSiniri ? Self.kirmizi : Color(white: 0.6), kalinlik: 4, zemin: 0.16)
-                        .padding(acik ? 8 : 2)
-                        .opacity(acik ? 1 : 0)
+                    halka(dis, renk: disRenk, kalinlik: hal.genis ? 5.5 : 2.2, zemin: tema.iz.0)
+                    halka(hafta, renk: (hafta ?? 100) <= BarDegeri.azSiniri ? tema.kirmizi : tema.icHalka, kalinlik: 4, zemin: tema.iz.1)
+                        .padding(hal.genis ? 8 : 2)
+                        .opacity(hal.genis && !tek ? 1 : 0)
                     Group {
                         if let g = logolar[ajan] {
                             Image(nsImage: g.resim).resizable().interpolation(.high).scaledToFit()
                                 .frame(width: h.logo * g.olcek, height: h.logo * g.olcek)
                         } else {
                             Image(systemName: Logo.sade(ajan)).resizable().scaledToFit().fontWeight(.semibold)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(tema.yazi)
                                 .frame(width: h.logo * 0.86, height: h.logo * 0.86)
                         }
                     }
                     .opacity(d.soluk ? 0.5 : 1)
                 }
                 .frame(width: h.halka.width, height: h.halka.height)
+                .opacity(gizli ? 0.32 : 1)
                 .offset(x: h.halka.minX, y: h.halka.minY)
+                .accessibilityHidden(true)
 
                 hapMetni(d.metin)
-                    .foregroundStyle(d.az ? Self.kirmizi : d.soluk ? Self.gri : .white)
+                    .foregroundStyle(d.az ? tema.kirmizi : d.soluk ? tema.gri : tema.yazi)
                     .fixedSize()
                     .frame(height: y.boy.height > 30 ? 26 : y.boy.height)
                     .offset(x: h.metinX)
                     .opacity(h.metinGorunur ? 1 : 0)
+                    .accessibilityHidden(hal.genis)
 
-                ayrinti(ajan, adlar: adlar, bes: bes, hafta: hafta, grup: grup, soluk: d.soluk)
+                ayrinti(ajan, adlar: adlar, bes: bes, hafta: hafta, grup: grup)
                     .frame(width: 116)
-                    .offset(x: 12 + CGFloat(i) * 116, y: 96)
+                    .offset(x: Yerlesim.sol(hal, i, liste.count), y: 96)
                     .opacity(acik ? 1 : 0)
+                    .accessibilityHidden(!acik)
+
+                if ayar {
+                    aracDugmesi(ajan, gizli: gizli)
+                        .offset(x: Yerlesim.sol(hal, i, liste.count), y: 10)
+                        .transition(.opacity)
+                }
             }
-            if ajanlar.isEmpty {
-                Text("–").font(.system(size: 13, weight: .semibold)).foregroundStyle(Self.gri)
+            if liste.isEmpty, !ayar {
+                Text("–").font(.system(size: 13, weight: .semibold)).foregroundStyle(tema.gri)
                     .frame(width: 30, height: y.boy.height).opacity(acik ? 0 : 1)
-                Text(arandi ? Dil.sec("Claude Code, Codex or\nAntigravity not found", "Claude Code, Codex ya da\nAntigravity bulunamadı") : Dil.sec("Searching", "Aranıyor"))
-                    .font(.system(size: 12)).foregroundStyle(.white).fixedSize()
-                    .offset(x: 18, y: 22).opacity(acik ? 1 : 0)
+                Text(arandi ? Dil.sec("No supported agent\nfound on this Mac", "Bu Mac’te desteklenen\najan bulunamadı") : Dil.sec("Searching", "Aranıyor"))
+                    .font(.system(size: 12)).foregroundStyle(tema.yazi).fixedSize()
+                    .offset(x: 44, y: 22).opacity(acik ? 1 : 0)
             }
-            Button(action: yenile) {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 26, height: 26)
-                    .background(Color(white: 0.17), in: Circle())
-                    .opacity(olculuyor ? 0.45 : 1)
+            if ayar, let ayarlar {
+                AyarSatirlari(ayarlar: ayarlar, tema: tema, gorunen: ajanlar, bilgi: $bilgi)
+                    .frame(width: y.boy.width - 48)
+                    .offset(x: 24, y: 134)
+                    .transition(.opacity)
             }
-            .buttonStyle(.plain)
-            .disabled(olculuyor)
-            .help(Dil.sec("Refresh", "Yenile"))
-            .accessibilityLabel(Dil.sec("Refresh", "Yenile"))
-            .offset(x: Yerlesim.panelBoyu(ajanlar.count, adlar: adlar).width - 36, y: 10)
-            .opacity(acik ? 1 : 0)
-            .allowsHitTesting(acik)
+            yuvarlak("slider.horizontal.3", Dil.sec("Settings", "Ayarlar"), ayarAc)
+                .offset(x: 8, y: 8)
+                .opacity(acik ? 1 : 0).allowsHitTesting(acik).accessibilityHidden(!acik)
+            yuvarlak("arrow.clockwise", Dil.sec("Refresh", "Yenile"), yenile)
+                .opacity(olculuyor ? 0.45 : 1)
+                .disabled(olculuyor)
+                .offset(x: max(y.boy.width, 60) - 36, y: 8)
+                .opacity(acik ? 1 : 0).allowsHitTesting(acik).accessibilityHidden(!acik)
+            yuvarlak("checkmark", Dil.sec("Done", "Bitti"), vurgulu: true, ayarKapat)
+                .offset(x: max(y.boy.width, 60) - 36, y: 8)
+                .opacity(ayar ? 1 : 0).allowsHitTesting(ayar).accessibilityHidden(!ayar)
         }
         .frame(width: y.boy.width, height: y.boy.height, alignment: .topLeading)
-        .background(Color.black)
+        .background(tema.zemin)
         .clipShape(RoundedRectangle(cornerRadius: y.kose, style: .continuous))
-        .environment(\.colorScheme, .dark)
+        .overlay(RoundedRectangle(cornerRadius: y.kose, style: .continuous).strokeBorder(tema.kenar, lineWidth: 0.5))
+        .environment(\.colorScheme, tema.koyu ? .dark : .light)
+        .onChange(of: hal) { _, _ in bilgi = nil }
+    }
+
+    private func yuvarlak(_ simge: String, _ ad: String, vurgulu: Bool = false, _ is_: @escaping () -> Void) -> some View {
+        Button(action: is_) {
+            Image(systemName: simge)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(vurgulu ? tema.zemin : tema.yazi)
+                .frame(width: 28, height: 28)
+                .background(vurgulu ? tema.yazi : tema.dugme, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(ad)
+        .accessibilityLabel(ad)
+    }
+
+    /// Ayarlarda halkanın üstünü kaplar: basınca araç gizlenir ya da gösterilir.
+    private func aracDugmesi(_ ajan: Ajan, gizli: Bool) -> some View {
+        Button {
+            bilgi = !aracDegistir(ajan) ? Dil.sec("At least one tool stays visible.", "En az bir araç görünür kalır.")
+                : gizli ? Dil.sec("\(ajan.rawValue) is shown again.", "\(ajan.rawValue) yeniden gösteriliyor.")
+                : Dil.sec("\(ajan.rawValue) is hidden and not measured.", "\(ajan.rawValue) gizli, artık ölçülmüyor.")
+        } label: {
+            ZStack(alignment: .topLeading) {
+                Text(ajan.rawValue).font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(gizli ? tema.gri : tema.yazi)
+                    .frame(width: 116, height: 16).offset(y: 90)
+                ZStack {
+                    Circle().fill(tema.zemin).frame(width: 26, height: 26)
+                    if gizli {
+                        Circle().strokeBorder(tema.gri, lineWidth: 1.5).frame(width: 20, height: 20)
+                    } else {
+                        Circle().fill(tema.yazi).frame(width: 20, height: 20)
+                        Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(tema.zemin)
+                    }
+                }
+                .offset(x: 71, y: 57)
+            }
+            .frame(width: 116, height: 108, alignment: .topLeading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(ajan.rawValue)
+        .accessibilityValue(gizli ? Dil.sec("hidden", "gizli") : Dil.sec("shown", "gösteriliyor"))
+        .accessibilityAddTraits(gizli ? [] : .isSelected)
     }
 
     private func hapMetni(_ m: String) -> Text {
         m.reduce(Text("")) { $0 + Text(String($1)).font(.system(size: $1 == "%" ? Yerlesim.yuzdeBoyu : 13, weight: .semibold)).monospacedDigit() }
     }
 
-    private func halka(_ yuzde: Int?, renk: Color, kalinlik: CGFloat, zemin: Double) -> some View {
+    private func halka(_ yuzde: Int?, renk: Color, kalinlik: CGFloat, zemin: Color) -> some View {
         ZStack {
-            Circle().inset(by: kalinlik / 2).stroke(.white.opacity(zemin), lineWidth: kalinlik)
+            Circle().inset(by: kalinlik / 2).stroke(zemin, lineWidth: kalinlik)
             Circle().inset(by: kalinlik / 2).trim(from: 0, to: CGFloat(yuzde ?? 0) / 100)
                 .stroke(renk, style: StrokeStyle(lineWidth: kalinlik, lineCap: (yuzde ?? 0) > 0 ? .round : .butt))
                 .rotationEffect(.degrees(-90))
         }
     }
 
-    private func ayrinti(_ ajan: Ajan, adlar: Bool, bes: Int?, hafta: Int?, grup: Grup?, soluk: Bool) -> some View {
+    private func ayrinti(_ ajan: Ajan, adlar: Bool, bes: Int?, hafta: Int?, grup: Grup?) -> some View {
         let olcum = olcumler[ajan]
         let eski = olcum.map { simdi.timeIntervalSince($0.zaman) > BarDegeri.eskimeSuresi } ?? false
+        // 5 saatlik limiti olmayan ajanda büyük sayı haftanın (ya da ayın) kendisidir.
+        let tek = bes == nil && hafta != nil
+        let ana = bes ?? hafta, pencere = tek ? grup?.hafta : grup?.besSaat
         let altSatir: String = if let olcum, eski { Dil.sec("Old reading", "Eski ölçüm") + " \(Bicim.saat(olcum.zaman, simdi: simdi))" }
             else if olcum == nil { hatalar[ajan] == nil ? Dil.sec("Reading", "Ölçülüyor") : Dil.sec("Couldn’t read", "Ölçülemedi") }
-            else if bes == nil { Dil.sec("No 5-hour limit", "5 saatlik limit yok") }
-            else if grup?.besSaat?.yenilendi(simdi) == true { Dil.sec("Just reset", "Yeni yenilendi") }
-            else if let t = grup?.besSaat?.yenilenme { Dil.sec("Resets", "Yenilenme") + " \(Bicim.saat(t, simdi: simdi))" }
+            else if pencere?.yenilendi(simdi) == true { Dil.sec("Just reset", "Yeni yenilendi") }
+            else if let t = pencere?.yenilenme { Dil.sec("Resets", "Yenilenme") + " \(tek ? Bicim.gun(t, simdi: simdi) : Bicim.saat(t, simdi: simdi))" }
+            else if tek { " " }
             else { Dil.sec("5-hour limit", "5 saatlik limit") }
         return VStack(spacing: 1) {
-            if adlar { Text(ajan.rawValue).fontWeight(.medium).foregroundStyle(.white) }
-            Text(bes.map { Dil.yuzde($0) + (eski ? "?" : "") } ?? "–")
+            if adlar { Text(ajan.rawValue).fontWeight(.medium).foregroundStyle(tema.yazi) }
+            Text(ana.map { Dil.yuzde($0) + (eski ? "?" : "") } ?? "–")
                 .font(.system(size: 22, weight: .bold)).monospacedDigit()
-                .foregroundStyle(eski || bes == nil ? Self.gri : bes! <= BarDegeri.azSiniri ? Self.kirmizi : .white)
+                .foregroundStyle(eski || ana == nil ? tema.gri : ana! <= BarDegeri.azSiniri ? tema.kirmizi : tema.yazi)
             Text(altSatir)
-            HStack(spacing: 3) {
-                Text(Dil.sec("Week", "Hafta"))
-                Text(hafta.map { Dil.yuzde($0) } ?? "–").foregroundStyle((hafta ?? 100) <= BarDegeri.azSiniri ? Self.kirmizi : .white)
+            if tek {
+                Text(grup?.aylik == true ? Dil.sec("Monthly limit", "Aylık limit") : Dil.sec("Weekly limit", "Haftalık limit")).padding(.top, 5)
+            } else {
+                HStack(spacing: 3) {
+                    Text(Dil.sec("Week", "Hafta"))
+                    Text(hafta.map { Dil.yuzde($0) } ?? "–").foregroundStyle((hafta ?? 100) <= BarDegeri.azSiniri ? tema.kirmizi : tema.yazi)
+                }
+                .padding(.top, 5)
             }
-            .padding(.top, 5)
-            Text(grup?.hafta?.yenilendi(simdi) == false ? grup?.hafta?.yenilenme.map { Dil.sec("Resets", "Yenilenme") + " \(Bicim.gun($0, simdi: simdi))" } ?? " " : " ")
+            Text(!tek && grup?.hafta?.yenilendi(simdi) == false ? grup?.hafta?.yenilenme.map { Dil.sec("Resets", "Yenilenme") + " \(Bicim.gun($0, simdi: simdi))" } ?? " " : " ")
         }
         .font(.system(size: 12)).monospacedDigit()
-        .foregroundStyle(Self.gri)
+        .foregroundStyle(tema.gri)
         .lineLimit(1).minimumScaleFactor(0.85)
         .accessibilityElement(children: .combine)
     }

@@ -43,6 +43,8 @@ struct Logo {
             return kaynak("com.google.GeminiMacOS").flatMap {
                 NSImage(contentsOfFile: "\($0)/AntigravityLogo.bundle/Assets.xcassets/logo_antigravity_color.imageset/logo_antigravity_color_3x.png")
             }.map { Logo(resim: $0) }
+        case .grok:
+            return nil
         }
     }
 
@@ -51,6 +53,7 @@ struct Logo {
         case .claude: "com.anthropic.claudefordesktop"
         case .codex: "com.openai.codex"
         case .antigravity: "com.google.antigravity"
+        case .grok: "ai.x.grok"
         }
         return NSWorkspace.shared.urlForApplication(withBundleIdentifier: kimlik)
             .map { Logo(resim: NSWorkspace.shared.icon(forFile: $0.path), olcek: 1.22) }
@@ -66,6 +69,7 @@ struct Logo {
         case .claude: "text.bubble.fill"
         case .codex: "chevron.left.forwardslash.chevron.right"
         case .antigravity: "paperplane.fill"
+        case .grok: "bolt.fill"
         }
     }
 }

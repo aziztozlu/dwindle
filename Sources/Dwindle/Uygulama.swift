@@ -6,7 +6,9 @@ import SwiftUI
 @main
 @MainActor
 final class Uygulama: NSObject, NSApplicationDelegate {
-    private let depo = Depo()
+    private let ayarlar = Ayarlar()
+    private lazy var depo = Depo(ayarlar: ayarlar)
+    private var gorunumIzi: NSKeyValueObservation?
     private var oge: NSStatusItem!
     private var ada: AdaPenceresi!
     private var abonelik: AnyCancellable?
@@ -48,7 +50,11 @@ final class Uygulama: NSObject, NSApplicationDelegate {
         RunLoop.main.add(fare, forMode: .common)
         zamanlayicilar.append(fare)
 
-        abonelik = depo.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in self?.hapiCiz() }
+        ayarlar.sistemKoyu = Self.sistemKoyu
+        gorunumIzi = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.ayarlar.sistemKoyu = Self.sistemKoyu } }
+        }
+        abonelik = depo.objectWillChange.merge(with: ayarlar.objectWillChange).receive(on: RunLoop.main).sink { [weak self] in self?.hapiCiz() }
         hapiCiz()
         yenile()
 
@@ -74,6 +80,8 @@ final class Uygulama: NSObject, NSApplicationDelegate {
 
         if arg.contains("--check") { dene() }
     }
+
+    private static var sistemKoyu: Bool { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
 
     @objc private func yenile() { Task { await depo.yenile() } }
 
@@ -124,10 +132,10 @@ final class Uygulama: NSObject, NSApplicationDelegate {
 
     @objc private func hapiCiz() {
         let simdi = Date()
-        let cizici = ImageRenderer(content: AdaGorunumu(hal: .kapali, ajanlar: depo.kurulu, olcumler: depo.olcumler, simdi: simdi))
+        let cizici = ImageRenderer(content: AdaGorunumu(hal: .kapali, ajanlar: depo.gorunen, tema: Tema(koyu: ayarlar.koyu), olcumler: depo.olcumler, simdi: simdi))
         cizici.scale = 2
         oge.button?.image = cizici.nsImage
-        let ozet = depo.kurulu.map { a -> String in
+        let ozet = depo.gorunen.map { a -> String in
             let d = BarDegeri(depo.olcumler[a], simdi: simdi)
             return a.rawValue + (d.yuzde.map { " \(Dil.yuzde($0))" + (d.soluk ? Dil.sec(", old reading", ", eski ölçüm") : "") } ?? Dil.sec(" unknown", " bilinmiyor"))
         }
@@ -136,11 +144,12 @@ final class Uygulama: NSObject, NSApplicationDelegate {
 
     private func menu() -> NSMenu {
         let m = NSMenu()
-        if let son = depo.olcumler.values.map(\.zaman).max() {
+        if let son = depo.gorunen.compactMap({ depo.olcumler[$0]?.zaman }).max() {
             m.addItem(withTitle: Dil.sec("Last reading", "Son ölçüm") + " \(Bicim.saat(son, simdi: Date()))", action: nil, keyEquivalent: "")
             m.addItem(.separator())
         }
         m.addItem(withTitle: Dil.sec("Refresh", "Yenile"), action: #selector(yenile), keyEquivalent: "").target = self
+        m.addItem(withTitle: Dil.sec("Settings…", "Ayarlar…"), action: #selector(ayarAc), keyEquivalent: ",").target = self
         let a = m.addItem(withTitle: Dil.sec("Start at login", "Mac açılınca başlat"), action: #selector(acilisDegistir), keyEquivalent: "")
         a.target = self
         a.state = SMAppService.mainApp.status == .enabled ? .on : .off
@@ -148,6 +157,9 @@ final class Uygulama: NSObject, NSApplicationDelegate {
         m.addItem(withTitle: Dil.sec("Quit", "Çık"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         return m
     }
+
+    /// Menü kapandıktan sonra açılır; yoksa panel klavye odağını alamaz.
+    @objc private func ayarAc() { DispatchQueue.main.async { [self] in ada.ayarAc(hapYeri) } }
 
     @objc private func acilisDegistir() {
         let s = SMAppService.mainApp
@@ -176,7 +188,12 @@ final class Uygulama: NSObject, NSApplicationDelegate {
             ada.tiklaDene()
             try? await Task.sleep(for: .seconds(1))
             yaz("acik")
-            if let i = CommandLine.arguments.firstIndex(of: "--check"), i + 1 < CommandLine.arguments.count { ada.resimle(CommandLine.arguments[i + 1]) }
+            let i = CommandLine.arguments.firstIndex(of: "--check")!, yol = i + 1 < CommandLine.arguments.count ? CommandLine.arguments[i + 1] : nil
+            if let yol { ada.resimle(yol) }
+            ada.ayarAc(nil)
+            try? await Task.sleep(for: .seconds(1))
+            yaz("ayar")
+            if let yol { ada.resimle((yol as NSString).deletingPathExtension + "-ayar.png") }
             ada.kapat()
             try? await Task.sleep(for: .seconds(1))
             yaz("kapandi")
@@ -184,29 +201,40 @@ final class Uygulama: NSObject, NSApplicationDelegate {
         }
     }
 
+    private static let uc: [Ajan] = [.claude, .codex, .antigravity]
+
     private func goruntule(_ klasor: String) {
-        let simdi = Date()
-        func yaz(_ hal: Hal, _ o: [Ajan: Olcum], _ ad: String, _ ajanlar: [Ajan] = Ajan.allCases, _ logolar: [Ajan: Logo] = Logo.hepsi) {
-            let c = ImageRenderer(content: AdaGorunumu(hal: hal, ajanlar: ajanlar, olcumler: o, simdi: simdi, logolar: logolar).padding(12).background(Color(red: 0.66, green: 0.81, blue: 0.87)))
-            c.scale = 4
-            guard let g = c.cgImage else { return }
-            try? NSBitmapImageRep(cgImage: g).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(klasor)/\(ad).png"))
+        let simdi = Date(), uc = Self.uc
+        let gecici = Ayarlar(UserDefaults(suiteName: "dwindle-render")!)
+        func yaz(_ hal: Hal, _ o: [Ajan: Olcum], _ ad: String, _ ajanlar: [Ajan] = Uygulama.uc, _ logolar: [Ajan: Logo] = Logo.hepsi) {
+            for koyu in [true, false] {
+                gecici.gorunum = koyu ? .koyu : .acik
+                let c = ImageRenderer(content: AdaGorunumu(hal: hal, ajanlar: ajanlar, kurulu: Ajan.allCases, tema: Tema(koyu: koyu), olcumler: o, simdi: simdi, logolar: logolar, ayarlar: gecici)
+                    .padding(12).background(Color(red: 0.66, green: 0.81, blue: 0.87)))
+                c.scale = 4
+                guard let g = c.cgImage else { continue }
+                try? NSBitmapImageRep(cgImage: g).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(klasor)/\(ad)\(koyu ? "" : "-light").png"))
+            }
         }
         func olcum(_ bes: Double, _ hafta: Double, _ saat: Double) -> Olcum {
             Olcum(gruplar: [Grup(besSaat: Pencere(kalan: bes, yenilenme: simdi + saat * 3600), hafta: Pencere(kalan: hafta, yenilenme: simdi + 6 * 86400))], zaman: simdi)
         }
-        let ornek: [Ajan: Olcum] = [.claude: olcum(62, 88, 2), .codex: olcum(35, 71, 1), .antigravity: olcum(94, 80, 4)]
+        var ornek: [Ajan: Olcum] = [.claude: olcum(62, 88, 2), .codex: olcum(35, 71, 1), .antigravity: olcum(94, 80, 4)]
+        ornek[.grok] = Olcum(gruplar: [Grup(hafta: Pencere(kalan: 73, yenilenme: simdi + 4 * 86400))], zaman: simdi)
         var sorunlu = ornek
         sorunlu[.claude] = Olcum(gruplar: [Grup(besSaat: Pencere(kalan: 40), hafta: Pencere(kalan: 89))], zaman: simdi - 3600)
         sorunlu[.codex] = Olcum(gruplar: [Grup(besSaat: Pencere(kalan: 70), hafta: Pencere(kalan: 6))], zaman: simdi)
         sorunlu[.antigravity] = nil
         for (hal, ad) in [(Hal.kapali, "kapali"), (.ust, "ust"), (.acik, "acik")] {
             yaz(hal, ornek, ad)
+            yaz(hal, ornek, ad + "-dort", Ajan.allCases)
             yaz(hal, sorunlu, ad + "-sorunlu")
-            yaz(hal, ornek, ad + "-sade", Ajan.allCases, [:])
+            yaz(hal, ornek, ad + "-sade", uc, [:])
             yaz(hal, ornek, ad + "-uygulama", Ajan.allCases, Dictionary(uniqueKeysWithValues: Ajan.allCases.compactMap { a in Logo.uygulamadan(a).map { (a, $0) } }))
             yaz(hal, ornek, ad + "-tek", [.codex], [:])
             yaz(hal, [:], ad + "-yok", [])
         }
+        yaz(.ayar, ornek, "ayar")
+        UserDefaults.standard.removePersistentDomain(forName: "dwindle-render")
     }
 }

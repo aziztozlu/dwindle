@@ -1,6 +1,6 @@
 import Foundation
 
-/// Limitleri ajanların kendi komutlarından okur. Üçü de model çalıştırmaz, kota harcamaz.
+/// Limitleri ajanların kendi komutlarından okur. Hiçbiri model çalıştırmaz, kota harcamaz.
 enum Okuyucu {
     static func oku(_ ajan: Ajan) async throws -> Olcum {
         try await withCheckedThrowingContinuation { devam in
@@ -25,7 +25,9 @@ enum Okuyucu {
 
     /// Ajanın komutu; kurulu değilse nil.
     static func yol(_ ajan: Ajan) -> String? {
-        let ad = switch ajan { case .claude: "claude"; case .codex: "codex"; case .antigravity: "agy" }
+        // Aynı adla başka araçlar da var ve onlar sözcükleri istek sanıp model çalıştırabilir; yalnız Grok'un kendi kurulumu kullanılır.
+        if ajan == .grok { return yol("grok", ["\(NSHomeDirectory())/.grok/bin"]) }
+        let ad = switch ajan { case .claude: "claude"; case .codex: "codex"; case .antigravity: "agy"; case .grok: "grok" }
         let ek = ajan == .antigravity ? ["/Applications/Gemini.app/Contents/Helpers/agy"] : []
         return yol(ad, klasorler, ek: ek)
     }
@@ -69,6 +71,8 @@ enum Okuyucu {
             // Yoksa her ölçüm Antigravity'nin klasöründe yeni bir günlük dosyası bırakır.
             let c = try calistir(komut, ["--log-file", "/dev/null", "usage", "--json"])
             return try Cozucu.antigravity(c, simdi: Date())
+        case .grok:
+            return try Cozucu.grok(try calistir(komut, ["usage", "--json"]), simdi: Date())
         }
     }
 
@@ -95,6 +99,7 @@ enum Okuyucu {
         // macOS da denemeyi Dwindle başka uygulamaları değiştiriyor diye engelleyip uyarır.
         ortam["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
         ortam["DISABLE_AUTOUPDATER"] = "1"
+        ortam["GROK_DISABLE_AUTOUPDATER"] = "1"
         p.environment = ortam
 
         let cikis = Pipe(), giris = Pipe(), tampon = Tampon()
