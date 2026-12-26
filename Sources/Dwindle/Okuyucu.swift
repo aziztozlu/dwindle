@@ -31,7 +31,20 @@ enum Okuyucu {
     }
 
     static func yol(_ ad: String, _ klasorler: [String], ek: [String] = []) -> String? {
-        (klasorler.map { "\($0)/\(ad)" } + ek).first { FileManager.default.isExecutableFile(atPath: $0) }
+        (klasorler.map { "\($0)/\(ad)" } + ek).first(where: guvenli)
+    }
+
+    /// Başka bir kullanıcının koyabileceği ya da değiştirebileceği komut çalıştırılmaz: dosya ve klasörü
+    /// kullanıcının ya da sistemin olmalı, herkese yazılabilir olmamalı.
+    static func guvenli(_ yol: String) -> Bool {
+        guard FileManager.default.isExecutableFile(atPath: yol) else { return false }
+        let gercek = URL(fileURLWithPath: yol).resolvingSymlinksInPath().path
+        return [yol, gercek].allSatisfy { y in
+            [y, (y as NSString).deletingLastPathComponent].allSatisfy {
+                var s = stat()
+                return stat($0, &s) == 0 && (s.st_uid == getuid() || s.st_uid == 0) && s.st_mode & S_IWOTH == 0
+            }
+        }
     }
 
     private static func okuBekleyerek(_ ajan: Ajan) throws -> Olcum {
@@ -45,7 +58,7 @@ enum Okuyucu {
             return try Cozucu.claude(c, simdi: Date())
         case .codex:
             let istek = """
-            {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"ajan-limit","version":"1.0"}}}
+            {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"dwindle","version":"1.0"}}}
             {"jsonrpc":"2.0","method":"initialized","params":{}}
             {"jsonrpc":"2.0","id":2,"method":"account/rateLimits/read","params":{}}
 
@@ -78,6 +91,10 @@ enum Okuyucu {
         p.currentDirectoryURL = FileManager.default.temporaryDirectory
         var ortam = ProcessInfo.processInfo.environment
         ortam["PATH"] = path ?? klasorler.joined(separator: ":")
+        // Ajanlar her çalıştıklarında kendilerini güncellemeyi dener. Bu, onları limit için açan uygulamanın işi değildir;
+        // macOS da denemeyi Dwindle başka uygulamaları değiştiriyor diye engelleyip uyarır.
+        ortam["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
+        ortam["DISABLE_AUTOUPDATER"] = "1"
         p.environment = ortam
 
         let cikis = Pipe(), giris = Pipe(), tampon = Tampon()

@@ -44,7 +44,7 @@ final class Testler: XCTestCase {
         let c = #"{"command":{"data":{"groups":[{"name":"Claude and GPT models","buckets":[{"window":"5h","remaining_fraction":0.5}]},{"name":"Gemini Models","buckets":[{"window":"weekly","remaining_fraction":0.78,"reset_time":"2027-01-01T09:25:54Z"},{"window":"5h","remaining_fraction":0.29}]}]}}}"#
         let g = try Cozucu.antigravity(c, simdi: simdi).gruplar
         XCTAssertEqual(g.map(\.ad), ["Gemini modelleri", "Claude ve GPT modelleri"])
-        XCTAssertEqual(g[0].besSaat?.yuzde, 29)
+        XCTAssertEqual(g[0].besSaat?.yuzde(simdi), 29)
         XCTAssertEqual(g[0].hafta?.yenilenme, t("2027-01-01T09:25:54Z"))
     }
 
@@ -52,16 +52,16 @@ final class Testler: XCTestCase {
         func bar(_ bes: Pencere?, _ hafta: Pencere?, yas: TimeInterval = 0) -> BarDegeri {
             BarDegeri(Olcum(gruplar: [Grup(besSaat: bes, hafta: hafta)], zaman: simdi - yas), simdi: simdi)
         }
-        XCTAssertEqual(bar(.init(kalan: 41), .init(kalan: 30)).metin, "41")
+        XCTAssertEqual(bar(.init(kalan: 41), .init(kalan: 30)).metin, Dil.yuzde(41))
         // Hafta bitmek üzereyse o gösterilir.
-        XCTAssertEqual(bar(.init(kalan: 70), .init(kalan: 6)).metin, Dil.sec("W 6", "H 6"))
+        XCTAssertEqual(bar(.init(kalan: 70), .init(kalan: 6)).metin, Dil.yuzde(6))
         XCTAssertTrue(bar(.init(kalan: 70), .init(kalan: 6)).az)
         // Eski ölçüm güncel gibi görünmez.
-        XCTAssertEqual(bar(.init(kalan: 41), nil, yas: 3600).metin, "41?")
+        XCTAssertEqual(bar(.init(kalan: 41), nil, yas: 3600).metin, Dil.yuzde(41) + "?")
         XCTAssertTrue(bar(.init(kalan: 41), nil, yas: 3600).soluk)
-        // 5 saatlik pencere yenilendiyse eski oran gösterilmez.
-        XCTAssertEqual(bar(.init(kalan: 41, yenilenme: simdi - 1), .init(kalan: 80)).metin, Dil.sec("W 80", "H 80"))
-        XCTAssertEqual(bar(.init(kalan: 41, yenilenme: simdi - 1), nil).metin, "–")
+        // Yenilenme anı geçtiyse limit dolmuştur; servis bir süre eski oranı verse de.
+        XCTAssertEqual(bar(.init(kalan: 41, yenilenme: simdi - 1), .init(kalan: 80)).metin, Dil.yuzde(100))
+        XCTAssertEqual(bar(.init(kalan: 41, yenilenme: simdi - 1), nil).metin, Dil.yuzde(100))
         XCTAssertEqual(BarDegeri(nil, simdi: simdi).metin, "–")
     }
 
@@ -127,6 +127,9 @@ final class Testler: XCTestCase {
         let r = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         try r.representation(using: .png, properties: [:])!.write(to: k.appendingPathComponent("codex.png"))
         XCTAssertNotNil(Logo.klasorden(.codex, k.path))
+        // Adı PNG olan başka bir dosya açılmaz.
+        try Data("<svg xmlns='http://www.w3.org/2000/svg'/>".utf8).write(to: k.appendingPathComponent("claude.png"))
+        XCTAssertNil(Logo.klasorden(.claude, k.path))
     }
 
     func testIkinciEkrandakiHap() {
@@ -135,5 +138,25 @@ final class Testler: XCTestCase {
         let h = CGRect(x: -1440, y: 0, width: 1440, height: 900), hg = CGRect(x: -1440, y: 0, width: 1440, height: 870)
         XCTAssertEqual(Yerlesim.tasi(hap, e, eg, e, eg), hap)
         XCTAssertEqual(Yerlesim.tasi(hap, e, eg, h, hg), CGRect(x: -643, y: 874, width: 72, height: 22))
+    }
+
+    func testAjanlarKendiniGuncellemez() throws {
+        let o = try Okuyucu.calistir("/usr/bin/env", [])
+        XCTAssertTrue(o.contains("AGY_CLI_DISABLE_AUTO_UPDATE=true"))
+        XCTAssertTrue(o.contains("DISABLE_AUTOUPDATER=1"))
+    }
+
+    func testBaskasininYazabildigiKomutCalismaz() throws {
+        let k = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: k, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: k) }
+        let f = k.appendingPathComponent("agy").path
+        FileManager.default.createFile(atPath: f, contents: Data("#!/bin/sh\n".utf8), attributes: [.posixPermissions: 0o755])
+        XCTAssertTrue(Okuyucu.guvenli(f))
+        try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: f)
+        XCTAssertFalse(Okuyucu.guvenli(f))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: f)
+        try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: k.path)
+        XCTAssertFalse(Okuyucu.guvenli(f))
     }
 }

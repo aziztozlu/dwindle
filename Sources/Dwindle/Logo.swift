@@ -14,7 +14,14 @@ struct Logo {
     })
 
     static func klasorden(_ a: Ajan, _ klasor: String = klasor) -> Logo? {
-        NSImage(contentsOfFile: "\(klasor)/\(a.rawValue.lowercased()).png").map { Logo(resim: $0) }
+        // Yalnız gerçek ve makul boyda PNG açılır.
+        let u = URL(fileURLWithPath: "\(klasor)/\(a.rawValue.lowercased()).png")
+        guard let boy = try? u.resolvingSymlinksInPath().resourceValues(forKeys: [.fileSizeKey]).fileSize, boy < 5_000_000,
+              let k = CGImageSourceCreateWithURL(u as CFURL, nil), CGImageSourceGetType(k) as String? == "public.png",
+              let o = CGImageSourceCopyPropertiesAtIndex(k, 0, nil) as? [CFString: Any],
+              let en = o[kCGImagePropertyPixelWidth] as? Int, let yuk = o[kCGImagePropertyPixelHeight] as? Int, max(en, yuk) <= 4096,
+              let g = CGImageSourceCreateImageAtIndex(k, 0, nil) else { return nil }
+        return Logo(resim: NSImage(cgImage: g, size: NSSize(width: en, height: yuk)))
     }
 
     /// Uygulamanın kendi içindeki logo. Dosyalar uygulamaya aittir ve değişebilir; okunamazsa nil döner.

@@ -23,4 +23,4 @@ cat > "$A/Contents/Info.plist" <<'P'
 <key>LSMultipleInstancesProhibited</key><true/>
 </dict></plist>
 P
-codesign --force --sign - "$A"
+codesign --force --options runtime --sign - "$A"

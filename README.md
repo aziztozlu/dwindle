@@ -12,8 +12,8 @@ I use all three and wanted to see what was left without opening each one. So I v
 
 - A small pill sits in the menu bar with one ring per agent. The fuller the ring, the more you have left.
 - Hover to see the numbers. Click to open the panel: the outer ring is the 5-hour limit, the inner ring is the weekly one.
-- At 10% or less the ring turns red and the number stays visible.
-- `?` means the measurement is more than 15 minutes old. `–` means there is no valid measurement. `W 6` means 6% of the weekly limit is left.
+- At 10% or less the ring turns red and the number stays visible. If the weekly limit is that low, the pill shows it instead of the 5-hour one.
+- `?` means the measurement is more than 15 minutes old. `–` means there is no valid measurement.
 - Right-click for the last measurement time, start at login and quit.
 
 Only the agents installed on your Mac are shown. For Antigravity it shows the limit of the Gemini models. The app speaks English, and Turkish when your Mac does.
@@ -29,6 +29,14 @@ open "Dwindle.app"
 
 `build.sh` builds the app into this folder. Move it to Applications if you like. It also compiles for Intel Macs, but I have not tried it on a real one.
 
+To remove it, right-click the pill, turn off Start at login, quit, and delete the app. This clears the saved measurement:
+
+```bash
+defaults delete io.github.aziztozlu.dwindle
+```
+
+If you added your own icons, also delete `~/Library/Application Support/Dwindle`.
+
 ## How it reads the limits
 
 It runs the agents' own commands. It sends no prompt to a model, and it does not read or store your sign-in details.
@@ -41,7 +49,12 @@ It runs the agents' own commands. It sends no prompt to a model, and it does not
 
 - When you use an agent on this Mac, its conversation files change, and the app measures that agent within seconds. It only looks at which files changed, not at what is in them.
 - Use from your phone or another computer shows up through a regular measurement: every 30 seconds for Claude Code and Codex, every minute for Antigravity. In Low Power Mode it is every minute for all. It stops while the display is off and slows down when an agent keeps returning errors.
+- It turns off the agents' self-update for these runs, so measuring a limit never changes another app.
 - To find the commands, it asks your login shell for its `PATH` once at start.
+
+- It makes no network connection of its own; the agents' commands talk to their own services. It stores only the last measurement, on your Mac.
+
+The companies behind the agents have not reviewed or approved this app, and the regular measurements run on your own account. The intervals are in `Plan` in `Sources/Dwindle/Izleyici.swift` if you want fewer.
 
 These commands belong to the agents and can change. If one does, that agent shows `–` or an old measurement until the app is fixed.
 
@@ -57,7 +70,8 @@ Find the logos of the agents I use in the apps installed on this Mac, without
 changing those apps. Save each one as a square PNG with a transparent
 background, at least 128 pixels wide, that reads well on black. Put them in
 ~/Library/Application Support/Dwindle/Icons as claude.png, codex.png and
-antigravity.png. Skip any you cannot find. Then quit and reopen Dwindle.
+antigravity.png. Skip any you cannot find. Do not download anything or write
+anywhere else. Then quit and reopen Dwindle.
 ```
 
 ## Development

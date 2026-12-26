@@ -9,10 +9,10 @@ struct Pencere: Codable, Equatable {
     var kalan: Double
     var yenilenme: Date?
 
-    /// Yenilenme anı geçtiyse eldeki oran artık bir şey söylemez.
-    func gecerli(_ simdi: Date) -> Bool { yenilenme.map { $0 > simdi } ?? true }
+    func yenilendi(_ simdi: Date) -> Bool { yenilenme.map { $0 <= simdi } ?? false }
     /// Aşağı yuvarlanır; kalan limit olduğundan fazla görünmez.
-    var yuzde: Int { Int((kalan + 1e-6).rounded(.down)) }
+    /// Yenilenme anı geçtiyse limit dolmuştur: servis birkaç dakika daha eski oranı verebiliyor.
+    func yuzde(_ simdi: Date) -> Int { yenilendi(simdi) ? 100 : Int((kalan + 1e-6).rounded(.down)) }
 }
 
 /// Antigravity'de Gemini ile Claude/GPT modellerinin limiti ayrıdır; diğer ajanlarda tek grup var.
@@ -38,7 +38,7 @@ enum OkumaHatasi: Error, Equatable {
 struct BarDegeri: Equatable {
     /// Halkanın doluluğu; bilinmiyorsa nil.
     var yuzde: Int?
-    /// Yüzde işareti olmadan: "40", "H 6", "40?", "–".
+    /// "40%" (Türkçede "%40"), eskiyse "40%?", bilinmiyorsa "–".
     var metin: String
     /// Ölçüm eski: soluk çizilir.
     var soluk = false
@@ -48,11 +48,11 @@ struct BarDegeri: Equatable {
     static let eskimeSuresi: TimeInterval = 15 * 60
     static let azSiniri = 10
 
-    /// 5 saatlik kalan gösterilir. Hafta %10'a inmiş ve daha düşükse asıl engel odur: "H" (İngilizcede "W") ile o gösterilir.
+    /// 5 saatlik kalan gösterilir. Hafta %10'a inmiş ve daha düşükse asıl engel odur, o gösterilir; panel ikisini ayrı yazar.
     init(_ olcum: Olcum?, simdi: Date) {
         let grup = olcum?.gruplar.first
-        let bes = grup?.besSaat.flatMap { $0.gecerli(simdi) ? $0.yuzde : nil }
-        let hafta = grup?.hafta.flatMap { $0.gecerli(simdi) ? $0.yuzde : nil }
+        let bes = grup?.besSaat?.yuzde(simdi)
+        let hafta = grup?.hafta?.yuzde(simdi)
         guard let olcum, bes != nil || hafta != nil else {
             metin = "–"
             soluk = true
@@ -60,10 +60,9 @@ struct BarDegeri: Equatable {
         }
         let eski = simdi.timeIntervalSince(olcum.zaman) > Self.eskimeSuresi
         var deger = bes ?? hafta!
-        var haftaMi = bes == nil
-        if let hafta, hafta <= Self.azSiniri, hafta < deger { deger = hafta; haftaMi = true }
+        if let hafta, hafta <= Self.azSiniri, hafta < deger { deger = hafta }
         yuzde = deger
-        metin = (haftaMi ? Dil.sec("W ", "H ") : "") + "\(deger)" + (eski ? "?" : "")
+        metin = Dil.yuzde(deger) + (eski ? "?" : "")
         soluk = eski
         az = !eski && deger <= Self.azSiniri
     }

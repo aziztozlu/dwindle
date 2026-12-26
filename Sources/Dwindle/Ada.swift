@@ -76,8 +76,11 @@ struct Yerlesim {
         return CGRect(x: h.maxX - (e.maxX - hap.minX), y: h.maxY - (e.maxY - hap.minY) - fark, width: hap.width, height: hap.height)
     }
 
+    /// Yüzde işareti rakamdan küçüktür; hap dar kalır.
+    static let yuzdeBoyu: CGFloat = 10
+
     static func en(_ metin: String) -> CGFloat {
-        ceil((metin as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)]).width)
+        ceil(metin.reduce(0) { $0 + (String($1) as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: $1 == "%" ? yuzdeBoyu : 13, weight: .semibold)]).width })
     }
 }
 
@@ -106,7 +109,7 @@ struct AdaGorunumu: View {
             ForEach(Array(ajanlar.enumerated()), id: \.element) { i, ajan in
                 let h = y.hucreler[i], d = degerler[i]
                 let grup = olcumler[ajan]?.gruplar.first
-                let bes = gecerli(grup?.besSaat), hafta = gecerli(grup?.hafta)
+                let bes = grup?.besSaat?.yuzde(simdi), hafta = grup?.hafta?.yuzde(simdi)
                 // Kapalıyken barın değeri, açıkken dışta 5 saat.
                 let dis = acik ? bes : d.yuzde
                 let disRenk: Color = d.soluk ? Color(white: 0.55) : (dis ?? 100) <= BarDegeri.azSiniri ? Self.kirmizi : .white
@@ -130,8 +133,7 @@ struct AdaGorunumu: View {
                 .frame(width: h.halka.width, height: h.halka.height)
                 .offset(x: h.halka.minX, y: h.halka.minY)
 
-                Text(d.metin)
-                    .font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                hapMetni(d.metin)
                     .foregroundStyle(d.az ? Self.kirmizi : d.soluk ? Self.gri : .white)
                     .fixedSize()
                     .frame(height: y.boy.height > 30 ? 26 : y.boy.height)
@@ -172,7 +174,9 @@ struct AdaGorunumu: View {
         .environment(\.colorScheme, .dark)
     }
 
-    private func gecerli(_ p: Pencere?) -> Int? { p.flatMap { $0.gecerli(simdi) ? $0.yuzde : nil } }
+    private func hapMetni(_ m: String) -> Text {
+        m.reduce(Text("")) { $0 + Text(String($1)).font(.system(size: $1 == "%" ? Yerlesim.yuzdeBoyu : 13, weight: .semibold)).monospacedDigit() }
+    }
 
     private func halka(_ yuzde: Int?, renk: Color, kalinlik: CGFloat, zemin: Double) -> some View {
         ZStack {
@@ -188,7 +192,8 @@ struct AdaGorunumu: View {
         let eski = olcum.map { simdi.timeIntervalSince($0.zaman) > BarDegeri.eskimeSuresi } ?? false
         let altSatir: String = if let olcum, eski { Dil.sec("Old reading", "Eski ölçüm") + " \(Bicim.saat(olcum.zaman, simdi: simdi))" }
             else if olcum == nil { hatalar[ajan] == nil ? Dil.sec("Reading", "Ölçülüyor") : Dil.sec("Couldn’t read", "Ölçülemedi") }
-            else if bes == nil { Dil.sec("Awaiting update", "Yeni ölçüm bekleniyor") }
+            else if bes == nil { Dil.sec("No 5-hour limit", "5 saatlik limit yok") }
+            else if grup?.besSaat?.yenilendi(simdi) == true { Dil.sec("Just reset", "Yeni yenilendi") }
             else if let t = grup?.besSaat?.yenilenme { Dil.sec("Resets", "Yenilenme") + " \(Bicim.saat(t, simdi: simdi))" }
             else { Dil.sec("5-hour limit", "5 saatlik limit") }
         return VStack(spacing: 1) {
@@ -202,7 +207,7 @@ struct AdaGorunumu: View {
                 Text(hafta.map { Dil.yuzde($0) } ?? "–").foregroundStyle((hafta ?? 100) <= BarDegeri.azSiniri ? Self.kirmizi : .white)
             }
             .padding(.top, 5)
-            Text(hafta != nil ? grup?.hafta?.yenilenme.map { Dil.sec("Resets", "Yenilenme") + " \(Bicim.gun($0, simdi: simdi))" } ?? " " : " ")
+            Text(grup?.hafta?.yenilendi(simdi) == false ? grup?.hafta?.yenilenme.map { Dil.sec("Resets", "Yenilenme") + " \(Bicim.gun($0, simdi: simdi))" } ?? " " : " ")
         }
         .font(.system(size: 12)).monospacedDigit()
         .foregroundStyle(Self.gri)
