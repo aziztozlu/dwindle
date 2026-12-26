@@ -5,6 +5,8 @@ cd "${0:A:h}"
 swift build -c release
 A="Dwindle.app"
 mkdir -p "$A/Contents/MacOS"
+# Çalışan uygulamanın dosyası üzerine yazılırsa macOS uygulamayı kapatır; yeni dosya konur.
+rm -f "$A/Contents/MacOS/Dwindle"
 cp .build/release/Dwindle "$A/Contents/MacOS/Dwindle"
 cat > "$A/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>

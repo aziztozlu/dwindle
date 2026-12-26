@@ -18,6 +18,9 @@ final class Depo: ObservableObject {
     private var hataSayisi: [Ajan: Int] = [:]
     private var baslangic: [Ajan: Date] = [:]
     private var sonKullanim: [Ajan: Date] = [:]
+    /// Ajanın kullanıldığının son görüldüğü an: bu Mac'te ya da kalan limiti değiştiği için başka yerde.
+    private var sonHareket: [Ajan: Date] = [:]
+    private let acilis = Date()
     private var planli: [Ajan: Task<Void, Never>] = [:]
 
     init() {
@@ -46,7 +49,8 @@ final class Depo: ObservableObject {
     /// Başka cihazdaki kullanım burada dosya bırakmaz; onu bu düzenli ölçüm yakalar. Yeni ölçülmüş ajan atlanır.
     func duzenliOlc() async {
         await kuruluBak()
-        await olc(vaktiGelen(Plan.duzenli))
+        let an = Date()
+        await olc(vaktiGelen { Plan.duzenli($0, bosta: an.timeIntervalSince(sonHareket[$0] ?? acilis)) })
     }
 
     private func vaktiGelen(_ enAz: (Ajan) -> TimeInterval) -> [Ajan] {
@@ -58,6 +62,7 @@ final class Depo: ObservableObject {
 
     func kullanildi(_ a: Ajan) {
         sonKullanim[a] = Date()
+        sonHareket[a] = Date()
         gunluk?("\(a.rawValue) kullanıldı")
         planla(a)
     }
@@ -87,6 +92,7 @@ final class Depo: ObservableObject {
                 suren.remove(a)
                 switch sonuc {
                 case .success(let o):
+                    if let e = olcumler[a], e.gruplar.map(\.besSaat?.kalan) != o.gruplar.map(\.besSaat?.kalan) { sonHareket[a] = Date() }
                     olcumler[a] = o
                     hatalar[a] = nil
                     hataSayisi[a] = nil

@@ -48,13 +48,13 @@ It runs the agents' own commands. It sends no prompt to a model, and it does not
 | Antigravity | `agy usage --json` |
 
 - When you use an agent on this Mac, its conversation files change, and the app measures that agent within seconds. It only looks at which files changed, not at what is in them.
-- Use from your phone or another computer shows up through a regular measurement: every 30 seconds for Claude Code and Codex, every minute for Antigravity. In Low Power Mode it is every minute for all. It stops while the display is off and slows down when an agent keeps returning errors.
+- Use from your phone or another computer shows up through a regular measurement: every 2 minutes, or every 5 minutes for an agent you have not used for half an hour. Pointing at the pill also measures. It stops while the display is off and slows down when an agent keeps returning errors.
 - It turns off the agents' self-update for these runs, so measuring a limit never changes another app.
 - To find the commands, it asks your login shell for its `PATH` once at start.
 
 - It makes no network connection of its own; the agents' commands talk to their own services. It stores only the last measurement, on your Mac.
 
-The companies behind the agents have not reviewed or approved this app, and the regular measurements run on your own account. The intervals are in `Plan` in `Sources/Dwindle/Izleyici.swift` if you want fewer.
+The companies behind the agents have not reviewed or approved this app, and the regular measurements run on your own account. To choose your own interval in seconds, run `defaults write io.github.aziztozlu.dwindle interval 30` (30 is the shortest; Antigravity stays at 60 or more) and reopen Dwindle.
 
 These commands belong to the agents and can change. If one does, that agent shows `–` or an old measurement until the app is fixed.
 

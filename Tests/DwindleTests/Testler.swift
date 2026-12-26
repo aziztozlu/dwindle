@@ -104,6 +104,15 @@ final class Testler: XCTestCase {
         XCTAssertEqual(Plan.bekleme(.codex, sonOlcum: simdi - 14, hata: 0, simdi: simdi), 2)
         XCTAssertEqual(Plan.bekleme(.codex, sonOlcum: simdi - 20, hata: 1, simdi: simdi), 100)
         XCTAssertEqual(Plan.aralik(.claude, hata: 9), 900)
+        func duzenli(_ a: Ajan, _ bosta: TimeInterval, _ secilen: Double, azGuc: Bool = false) -> TimeInterval {
+            Plan.duzenli(a, bosta: bosta, secilen: secilen, azGuc: azGuc)
+        }
+        XCTAssertEqual(duzenli(.claude, 0, 0), 120)
+        XCTAssertEqual(duzenli(.claude, 3600, 0), 300)
+        XCTAssertEqual(duzenli(.claude, 3600, 30), 30)
+        XCTAssertEqual(duzenli(.codex, 0, 5), 30)
+        XCTAssertEqual(duzenli(.antigravity, 0, 30), 60)
+        XCTAssertEqual(duzenli(.codex, 0, 30, azGuc: true), 60)
     }
 
     func testKomutArama() throws {

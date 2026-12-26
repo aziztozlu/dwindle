@@ -60,7 +60,7 @@ final class Uygulama: NSObject, NSApplicationDelegate {
         // Sistem arka plandaki uygulamayı uyutup güncellemeyi geciktirmesin; Mac'in uyumasını engellemez.
         etkinlik = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Limitleri anında güncellemek")
 
-        // Kullanım olmasa da 30 saniyede bir ölçülür; hap her dakika çizilir ki eskiyen değer eski görünsün.
+        // Vakti gelen ajan var mı diye 30 saniyede bir bakılır (aralıklar Plan'da); hap her dakika çizilir ki eskiyen değer eski görünsün.
         for (aralik, is_) in [(30.0, #selector(duzenliOlc)), (60.0, #selector(hapiCiz))] {
             let t = Timer(timeInterval: aralik, target: self, selector: is_, userInfo: nil, repeats: true)
             t.tolerance = aralik / 10

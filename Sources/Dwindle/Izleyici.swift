@@ -53,9 +53,14 @@ struct Plan {
     static func aralik(_ a: Ajan, hata: Int) -> TimeInterval {
         hata > 0 ? min(900, 60 * pow(2, Double(hata))) : a == .claude ? 30 : 15
     }
-    /// Başka cihazdaki kullanım için düzenli ölçüm.
-    /// Google sık sorgulamayı istemediğini söylediği için Antigravity dakikada bir.
-    static func duzenli(_ a: Ajan) -> TimeInterval { a == .antigravity || ProcessInfo.processInfo.isLowPowerModeEnabled ? 60 : 30 }
+    /// Başka cihazdaki kullanım için düzenli ölçüm: 2 dakikada bir, yarım saattir kullanılmayan ajanda 5 dakikada bir.
+    /// Kullanıcı kendi aralığını seçebilir (`defaults write … interval 30`); en az 30 saniye.
+    /// Google sık sorgulamayı istemediğini söylediği için Antigravity en sık dakikada bir.
+    static func duzenli(_ a: Ajan, bosta: TimeInterval, secilen: Double = UserDefaults.standard.double(forKey: "interval"),
+                        azGuc: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) -> TimeInterval {
+        guard secilen > 0 else { return bosta > 1800 ? 300 : 120 }
+        return max(secilen, a == .antigravity || azGuc ? 60 : 30)
+    }
 
     static func bekleme(_ a: Ajan, sonOlcum: Date?, hata: Int, simdi: Date) -> TimeInterval {
         max(pay, aralik(a, hata: hata) - simdi.timeIntervalSince(sonOlcum ?? .distantPast))
