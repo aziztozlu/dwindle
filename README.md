@@ -47,7 +47,7 @@ These commands belong to the agents and can change. If one does, that agent show
 
 ## Icons
 
-There are no company logos in this repository. Dwindle reads each logo from the agent's app installed on your Mac, and falls back to that app's icon, then to a plain symbol.
+Dwindle does not ship any company logos. It reads each logo from the agent's app installed on your Mac, and falls back to that app's icon, then to a plain symbol.
 
 If a logo is missing, or you want a different one, paste this to your own agent:
 
@@ -66,7 +66,7 @@ antigravity.png. Skip any you cannot find. Then quit and reopen Dwindle.
 
 ## Not affiliated
 
-This is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI or Google. Claude, Codex, Gemini and Antigravity are trademarks of their owners.
+This is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI or Google. Claude, Codex, Gemini and Antigravity are trademarks of their owners, and so are the logos in the screenshots above.
 
 ## License
 

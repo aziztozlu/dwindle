@@ -128,4 +128,12 @@ final class Testler: XCTestCase {
         try r.representation(using: .png, properties: [:])!.write(to: k.appendingPathComponent("codex.png"))
         XCTAssertNotNil(Logo.klasorden(.codex, k.path))
     }
+
+    func testIkinciEkrandakiHap() {
+        let hap = CGRect(x: 1277, y: 1054, width: 72, height: 22)
+        let e = CGRect(x: 0, y: 0, width: 1920, height: 1080), eg = CGRect(x: 0, y: 0, width: 1920, height: 1050)
+        let h = CGRect(x: -1440, y: 0, width: 1440, height: 900), hg = CGRect(x: -1440, y: 0, width: 1440, height: 870)
+        XCTAssertEqual(Yerlesim.tasi(hap, e, eg, e, eg), hap)
+        XCTAssertEqual(Yerlesim.tasi(hap, e, eg, h, hg), CGRect(x: -643, y: 874, width: 72, height: 22))
+    }
 }

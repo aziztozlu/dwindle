@@ -70,6 +70,12 @@ struct Yerlesim {
         kose = h / 2
     }
 
+    /// Hapın başka ekrandaki eşi: sağ kenara uzaklığı aynıdır, menü barında dikey ortalanır.
+    static func tasi(_ hap: CGRect, _ e: CGRect, _ eGorunen: CGRect, _ h: CGRect, _ hGorunen: CGRect) -> CGRect {
+        let fark = ((h.maxY - hGorunen.maxY) - (e.maxY - eGorunen.maxY)) / 2
+        return CGRect(x: h.maxX - (e.maxX - hap.minX), y: h.maxY - (e.maxY - hap.minY) - fark, width: hap.width, height: hap.height)
+    }
+
     static func en(_ metin: String) -> CGFloat {
         ceil((metin as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)]).width)
     }

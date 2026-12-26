@@ -12,6 +12,7 @@ final class Uygulama: NSObject, NSApplicationDelegate {
     private var abonelik: AnyCancellable?
     private var zamanlayicilar: [Timer] = []
     private var izleyici: Izleyici?
+    private var sonFare = NSPoint.zero
     private var etkinlik: NSObjectProtocol?
 
     static func main() {
@@ -38,8 +39,14 @@ final class Uygulama: NSObject, NSApplicationDelegate {
             d.action = #selector(tikla)
             d.sendAction(on: [.leftMouseDown, .rightMouseDown])
             d.imageScaling = .scaleNone
-            d.addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect], owner: self, userInfo: nil))
         }
+
+        // Birden çok ekranda hapı her menü barında sistem çizer; düğmenin kendi alanı yalnız birini bilir.
+        // Bu yüzden saniyede birkaç kez imlecin yerine bakılır; izin gerektirmez.
+        let fare = Timer(timeInterval: 0.12, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.fareyeBak() } }
+        fare.tolerance = 0.04
+        RunLoop.main.add(fare, forMode: .common)
+        zamanlayicilar.append(fare)
 
         abonelik = depo.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in self?.hapiCiz() }
         hapiCiz()
@@ -84,9 +91,16 @@ final class Uygulama: NSObject, NSApplicationDelegate {
         Task { try? await Task.sleep(for: .seconds(8)); await depo.yenile() }
     }
 
-    @objc func mouseEntered(with e: NSEvent) { if let y = hapYeri { ada.uzerineGelindi(y) } }
-    /// Çıkışı ada kendi izler; hap büyüyünce imleç hâlâ üstünde olabilir.
-    @objc func mouseExited(with e: NSEvent) {}
+    /// Ayrılmayı ada kendi izler; hap büyüyünce imleç hâlâ üstünde olabilir.
+    private func fareyeBak() {
+        let f = NSEvent.mouseLocation
+        guard f != sonFare else { return }
+        sonFare = f
+        guard NSScreen.screens.contains(where: { $0.frame.insetBy(dx: 0, dy: -1).contains(f) && f.y > $0.frame.maxY - 40 }),
+              let y = hapYeri, y.insetBy(dx: 0, dy: -4).contains(f), ada.kapali else { return }
+        depo.gunluk?("hapın üzerine gelindi: \(y)")
+        ada.uzerineGelindi(y)
+    }
 
     @objc private func tikla() {
         guard let d = oge.button else { return }
@@ -97,11 +111,15 @@ final class Uygulama: NSObject, NSApplicationDelegate {
         if let y = hapYeri { ada.ac(y) }
     }
 
-    /// Kapalı hapın ekrandaki yeri.
+    /// Kapalı hapın yeri: imleç hangi ekrandaki hapın üstündeyse o, değilse düğmenin kendi ekranındaki.
     private var hapYeri: NSRect? {
         guard let d = oge.button, let w = d.window, let g = d.image else { return nil }
         let r = w.convertToScreen(d.convert(d.bounds, to: nil))
-        return NSRect(x: r.midX - g.size.width / 2, y: r.midY - g.size.height / 2, width: g.size.width, height: g.size.height)
+        let kendi = NSRect(x: r.midX - g.size.width / 2, y: r.midY - g.size.height / 2, width: g.size.width, height: g.size.height)
+        guard let e = w.screen ?? NSScreen.screens.first(where: { $0.frame.intersects(kendi) }) else { return kendi }
+        let f = NSEvent.mouseLocation
+        return NSScreen.screens.map { Yerlesim.tasi(kendi, e.frame, e.visibleFrame, $0.frame, $0.visibleFrame) }
+            .first { $0.insetBy(dx: 0, dy: -4).contains(f) } ?? kendi
     }
 
     @objc private func hapiCiz() {
@@ -155,7 +173,7 @@ final class Uygulama: NSObject, NSApplicationDelegate {
             if let y = hapYeri { ada.uzerineGelindi(y, izle: false) }
             try? await Task.sleep(for: .seconds(1))
             yaz("ust")
-            oge.button?.performClick(nil)
+            ada.tiklaDene()
             try? await Task.sleep(for: .seconds(1))
             yaz("acik")
             if let i = CommandLine.arguments.firstIndex(of: "--check"), i + 1 < CommandLine.arguments.count { ada.resimle(CommandLine.arguments[i + 1]) }

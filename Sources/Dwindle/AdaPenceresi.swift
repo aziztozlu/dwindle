@@ -13,25 +13,24 @@ final class AdaPenceresi {
     private final class Pencere: NSPanel {
         var sagTik: ((NSEvent) -> Void)?
         var esc: (() -> Void)?
+        /// Panel kapalıyken hapa tıklama. Pencere henüz etkin olmadığı için SwiftUI ilk tıklamayı yutabilir; burada yakalanır.
+        var tik: (() -> Bool)?
         override var canBecomeKey: Bool { true }
         override func constrainFrameRect(_ r: NSRect, to s: NSScreen?) -> NSRect { r }
         override func cancelOperation(_ sender: Any?) { esc?() }
         override func sendEvent(_ e: NSEvent) {
-            if e.type == .rightMouseDown || (e.type == .leftMouseDown && e.modifierFlags.contains(.control)) { sagTik?(e) } else { super.sendEvent(e) }
+            if e.type == .rightMouseDown || (e.type == .leftMouseDown && e.modifierFlags.contains(.control)) { sagTik?(e) } else if e.type == .leftMouseDown, tik?() == true { return } else { super.sendEvent(e) }
         }
     }
 
     private struct Icerik: View {
         @ObservedObject var model: Model
         @ObservedObject var depo: Depo
-        let ac: () -> Void
 
         var body: some View {
             TimelineView(.periodic(from: .now, by: 30)) { t in
                 AdaGorunumu(hal: model.hal, ajanlar: depo.kurulu, olcumler: depo.olcumler, hatalar: depo.hatalar, olculuyor: depo.olculuyor,
                             simdi: t.date, arandi: depo.arandi, yenile: { Task { await depo.yenile() } })
-                    .contentShape(Rectangle())
-                    .onTapGesture { if model.hal != .acik { ac() } }
                     .shadow(color: .black.opacity(model.hal == .acik ? 0.35 : 0), radius: 18, y: 8)
                     // Üzerine gelince 4 nokta uzar; üstten 2, alttan 2.
                     .padding(.top, AdaPenceresi.ustPay - (model.hal == .ust ? 2 : 0))
@@ -63,15 +62,22 @@ final class AdaPenceresi {
         pencere.isReleasedWhenClosed = false
         pencere.animationBehavior = .none
         pencere.title = "Dwindle"
-        let g = NSHostingView(rootView: Icerik(model: model, depo: depo, ac: { [weak self] in self?.ac(nil) }))
+        let g = NSHostingView(rootView: Icerik(model: model, depo: depo))
         g.sizingOptions = []
         pencere.contentView = g
+        pencere.tik = { [weak self] in
+            guard let self, self.model.hal != .acik else { return false }
+            self.ac(nil)
+            return true
+        }
         pencere.esc = { [weak self] in self?.kapat() }
         pencere.sagTik = { [weak self] e in
             guard let self, let v = self.pencere.contentView else { return }
             NSMenu.popUpContextMenu(self.menu(), with: e, for: v)
         }
     }
+
+    var kapali: Bool { model.hal == .kapali }
 
     var durum: String {
         "\(model.hal) görünür=\(pencere.isVisible) pencere=\(pencere.frame)"
@@ -143,6 +149,12 @@ final class AdaPenceresi {
     private func adaYeri(_ hal: Hal) -> NSRect {
         let b = Yerlesim(hal, depo.kurulu.map { BarDegeri(depo.olcumler[$0], simdi: Date()) }).boy
         return NSRect(x: hap.maxX - b.width, y: hap.maxY + 2 - b.height, width: b.width, height: b.height)
+    }
+
+    /// Geliştirme için: büyümüş hapa sol tıklama olayı gönderir.
+    func tiklaDene() {
+        let y = pencere.convertPoint(fromScreen: NSPoint(x: hap.midX, y: hap.midY))
+        if let e = NSEvent.mouseEvent(with: .leftMouseDown, location: y, modifierFlags: [], timestamp: 0, windowNumber: pencere.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { pencere.sendEvent(e) }
     }
 
     /// Geliştirme için: pencerenin o anki içeriğini dosyaya yazar.
