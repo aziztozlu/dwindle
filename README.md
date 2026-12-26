@@ -55,7 +55,7 @@ It runs the agents' own commands. It sends no prompt to a model, and it does not
 | Antigravity | `agy usage --json` |
 | Grok | `grok usage --json`, only from `~/.grok/bin` |
 
-Grok needs its command-line tool; the Grok Build app alone is not enough. I have not tried Grok with a real account yet, so it may show `–`.
+Grok needs [its command-line tool](https://docs.grok.com/build/whats-new), version 2 or later, signed in with `grok login`; the Grok Build app alone is not enough. I have not tried Grok with a real account yet, so it may show `–`.
 
 - When you use an agent on this Mac, its conversation files change, and the app measures that agent within seconds. It only looks at which files changed, not at what is in them.
 - Use from your phone or another computer shows up through a regular measurement: every 2 minutes, or every 5 minutes for an agent you have not used for half an hour. Pointing at the pill also measures. It stops while the display is off and slows down when an agent keeps returning errors.
