@@ -182,6 +182,11 @@ final class Uygulama: NSObject, NSApplicationDelegate {
             if let y = hapYeri { ada.uzerineGelindi(y) }
             try? await Task.sleep(for: .seconds(1))
             yaz("imlec-uzakta")
+            // Sağ tık menüsü imleç haptan ayrılınca kapanmamalı; süre 2 saniyeyi bulmalı.
+            if let y = hapYeri { ada.uzerineGelindi(y) }
+            print("menu", String(format: "%.1f sn", ada.menuDene(2)))
+            try? await Task.sleep(for: .seconds(1))
+            yaz("menu-kapandi")
             if let y = hapYeri { ada.uzerineGelindi(y, izle: false) }
             try? await Task.sleep(for: .seconds(1))
             yaz("ust")

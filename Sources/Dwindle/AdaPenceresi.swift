@@ -179,6 +179,19 @@ final class AdaPenceresi {
         if let e = NSEvent.mouseEvent(with: .leftMouseDown, location: y, modifierFlags: [], timestamp: 0, windowNumber: pencere.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { pencere.sendEvent(e) }
     }
 
+    /// Geliştirme için: büyümüş hapta sağ tık menüsünü açar, en geç `sure` sonra kapatır; açık kaldığı süreyi verir.
+    func menuDene(_ sure: TimeInterval) -> TimeInterval {
+        let asil = menu, m = asil()
+        menu = { m }
+        defer { menu = asil }
+        let t = Timer(timeInterval: sure, repeats: false) { _ in MainActor.assumeIsolated { m.cancelTracking() } }
+        RunLoop.main.add(t, forMode: .common)
+        defer { t.invalidate() }
+        let bas = Date(), y = pencere.convertPoint(fromScreen: NSPoint(x: hap.midX, y: hap.midY))
+        if let e = NSEvent.mouseEvent(with: .rightMouseDown, location: y, modifierFlags: [], timestamp: 0, windowNumber: pencere.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { pencere.sendEvent(e) }
+        return Date().timeIntervalSince(bas)
+    }
+
     /// Geliştirme için: pencerenin o anki içeriğini dosyaya yazar.
     func resimle(_ yol: String) {
         guard let v = pencere.contentView, let b = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
