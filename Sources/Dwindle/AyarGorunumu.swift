@@ -81,8 +81,7 @@ struct AyarSatirlari: View {
                 .lineLimit(1).minimumScaleFactor(0.85)
                 .foregroundStyle(secili ? tema.yazi : tema.gri)
                 .frame(maxWidth: .infinity).frame(height: 26)
-                .background(secili ? tema.secili : .clear, in: Capsule())
-                .overlay(Capsule().strokeBorder(secili ? tema.kenar : .clear, lineWidth: 0.5))
+                .background { if secili { seciliZemin } }
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -91,15 +90,23 @@ struct AyarSatirlari: View {
         .accessibilityAddTraits(secili ? .isSelected : [])
     }
 
+    /// Açık görünümde şeritten ayrılsın diye ince kenarlı.
+    private var seciliZemin: some View {
+        ZStack {
+            Capsule().fill(tema.kenar)
+            Capsule().fill(tema.secili).padding(0.5)
+        }
+    }
+
     /// Seçilince düğmenin yerini alan sayı ve birim.
     private var alan: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 1) {
             TextField("", text: $yazi)
                 .textFieldStyle(.plain)
                 .multilineTextAlignment(.center)
                 .fontWeight(.semibold).monospacedDigit()
                 .foregroundStyle(tema.yazi)
-                .frame(width: 30, height: 20)
+                .frame(width: 26, height: 20)
                 .background(tema.dugme, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .focused($odak)
                 .onSubmit { bitir(); odak = false }
@@ -115,15 +122,14 @@ struct AyarSatirlari: View {
             Button { yukle(ozel.digerBirim()); ayarlar.aralik = ozel.saniye; bilgi = nil } label: {
                 Text(ozel.dakika ? Dil.sec("min", "dk") : Dil.sec("sec", "sn"))
                     .fontWeight(.medium).foregroundStyle(tema.yazi)
-                    .frame(width: 28, height: 26).contentShape(Rectangle())
+                    .frame(width: 24, height: 26).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(Dil.sec("Change the unit", "Birimi değiştir"))
             .accessibilityLabel(ozel.dakika ? Dil.sec("Unit: minutes", "Birim: dakika") : Dil.sec("Unit: seconds", "Birim: saniye"))
         }
         .frame(maxWidth: .infinity).frame(height: 26)
-        .background(tema.secili, in: Capsule())
-        .overlay(Capsule().strokeBorder(tema.kenar, lineWidth: 0.5))
+        .background { seciliZemin }
     }
 
     private func sec(_ s: Secim) {
