@@ -61,6 +61,7 @@ final class AdaPenceresi {
     private var izleyici: Timer?
     private var disTik: Any?
     private var kapanis: Task<Void, Never>?
+    private var menuAcik = false
 
     init(depo: Depo) {
         self.depo = depo
@@ -84,7 +85,12 @@ final class AdaPenceresi {
         pencere.esc = { [weak self] in self?.kapat() }
         pencere.sagTik = { [weak self] e in
             guard let self, let v = self.pencere.contentView else { return }
+            // Menü bu pencereye bağlı: pencere gizlenirse o da kapanır. Kapanana kadar ada yerinde kalır.
+            self.kapanis?.cancel()
+            self.menuAcik = true
             NSMenu.popUpContextMenu(self.menu(), with: e, for: v)
+            self.menuAcik = false
+            if self.model.hal == .kapali { self.pencere.orderOut(nil) }
         }
     }
 
@@ -104,7 +110,7 @@ final class AdaPenceresi {
         izleyici?.invalidate()
         let t = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.model.hal == .ust else { return }
+                guard let self, self.model.hal == .ust, !self.menuAcik else { return }
                 if !self.adaYeri(.ust).insetBy(dx: -3, dy: -4).contains(NSEvent.mouseLocation) { self.kapat() }
             }
         }
