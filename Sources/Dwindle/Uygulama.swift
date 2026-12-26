@@ -1,0 +1,194 @@
+import AppKit
+import Combine
+import ServiceManagement
+import SwiftUI
+
+@main
+@MainActor
+final class Uygulama: NSObject, NSApplicationDelegate {
+    private let depo = Depo()
+    private var oge: NSStatusItem!
+    private var ada: AdaPenceresi!
+    private var abonelik: AnyCancellable?
+    private var zamanlayicilar: [Timer] = []
+    private var izleyici: Izleyici?
+    private var etkinlik: NSObjectProtocol?
+
+    static func main() {
+        let temsilci = Uygulama()
+        NSApplication.shared.delegate = temsilci
+        withExtendedLifetime(temsilci) { NSApplication.shared.run() }
+    }
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        let arg = CommandLine.arguments
+        // Geliştirme için: örnek değerlerle bütün hâlleri dosyaya çizip çıkar (--render <klasör>).
+        if let i = arg.firstIndex(of: "--render"), i + 1 < arg.count {
+            goruntule(arg[i + 1])
+            exit(0)
+        }
+
+        oge = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        oge.autosaveName = "Dwindle"
+        ada = AdaPenceresi(depo: depo)
+        ada.menu = { [weak self] in self?.menu() ?? NSMenu() }
+        if let d = oge.button {
+            d.target = self
+            d.action = #selector(tikla)
+            d.sendAction(on: [.leftMouseDown, .rightMouseDown])
+            d.imageScaling = .scaleNone
+            d.addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect], owner: self, userInfo: nil))
+        }
+
+        abonelik = depo.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in self?.hapiCiz() }
+        hapiCiz()
+        yenile()
+
+        if arg.contains("--log") {
+            depo.gunluk = { print(Date().formatted(.iso8601.time(includingFractionalSeconds: true)), $0); fflush(stdout) }
+        }
+        // Bir ajan kullanılınca yalnız o ajan ölçülür.
+        izleyici = Izleyici { [weak self] a in MainActor.assumeIsolated { self?.depo.kullanildi(a) } }
+        // Sistem arka plandaki uygulamayı uyutup güncellemeyi geciktirmesin; Mac'in uyumasını engellemez.
+        etkinlik = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Limitleri anında güncellemek")
+
+        // Kullanım olmasa da 30 saniyede bir ölçülür; hap her dakika çizilir ki eskiyen değer eski görünsün.
+        for (aralik, is_) in [(30.0, #selector(duzenliOlc)), (60.0, #selector(hapiCiz))] {
+            let t = Timer(timeInterval: aralik, target: self, selector: is_, userInfo: nil, repeats: true)
+            t.tolerance = aralik / 10
+            RunLoop.main.add(t, forMode: .common)
+            zamanlayicilar.append(t)
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(uyandi), name: NSWorkspace.didWakeNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(ekranAcildi), name: NSWorkspace.screensDidWakeNotification, object: nil)
+
+        if arg.contains("--check") { dene() }
+    }
+
+    @objc private func yenile() { Task { await depo.yenile() } }
+
+    @objc private func duzenliOlc() {
+        // Ekran kapalıyken kimse bakmıyor; açılınca hemen ölçülür.
+        guard CGDisplayIsAsleep(CGMainDisplayID()) == 0 else { return }
+        Task { await depo.duzenliOlc() }
+    }
+
+    @objc private func ekranAcildi() { Task { await depo.bakildi() } }
+
+    @objc private func uyandi() {
+        hapiCiz()
+        // Ağın geri gelmesi için kısa bekleme.
+        Task { try? await Task.sleep(for: .seconds(8)); await depo.yenile() }
+    }
+
+    @objc func mouseEntered(with e: NSEvent) { if let y = hapYeri { ada.uzerineGelindi(y) } }
+    /// Çıkışı ada kendi izler; hap büyüyünce imleç hâlâ üstünde olabilir.
+    @objc func mouseExited(with e: NSEvent) {}
+
+    @objc private func tikla() {
+        guard let d = oge.button else { return }
+        if let e = NSApp.currentEvent, e.type == .rightMouseDown || e.modifierFlags.contains(.control) {
+            menu().popUp(positioning: nil, at: NSPoint(x: 0, y: d.bounds.maxY + 6), in: d)
+            return
+        }
+        if let y = hapYeri { ada.ac(y) }
+    }
+
+    /// Kapalı hapın ekrandaki yeri.
+    private var hapYeri: NSRect? {
+        guard let d = oge.button, let w = d.window, let g = d.image else { return nil }
+        let r = w.convertToScreen(d.convert(d.bounds, to: nil))
+        return NSRect(x: r.midX - g.size.width / 2, y: r.midY - g.size.height / 2, width: g.size.width, height: g.size.height)
+    }
+
+    @objc private func hapiCiz() {
+        let simdi = Date()
+        let cizici = ImageRenderer(content: AdaGorunumu(hal: .kapali, ajanlar: depo.kurulu, olcumler: depo.olcumler, simdi: simdi))
+        cizici.scale = 2
+        oge.button?.image = cizici.nsImage
+        let ozet = depo.kurulu.map { a -> String in
+            let d = BarDegeri(depo.olcumler[a], simdi: simdi)
+            return a.rawValue + (d.yuzde.map { " \(Dil.yuzde($0))" + (d.soluk ? Dil.sec(", old reading", ", eski ölçüm") : "") } ?? Dil.sec(" unknown", " bilinmiyor"))
+        }
+        oge.button?.setAccessibilityLabel(Dil.sec("Limits left: ", "Kalan limit: ") + ozet.joined(separator: "; "))
+    }
+
+    private func menu() -> NSMenu {
+        let m = NSMenu()
+        if let son = depo.olcumler.values.map(\.zaman).max() {
+            m.addItem(withTitle: Dil.sec("Last reading", "Son ölçüm") + " \(Bicim.saat(son, simdi: Date()))", action: nil, keyEquivalent: "")
+            m.addItem(.separator())
+        }
+        m.addItem(withTitle: Dil.sec("Refresh", "Yenile"), action: #selector(yenile), keyEquivalent: "").target = self
+        let a = m.addItem(withTitle: Dil.sec("Start at login", "Mac açılınca başlat"), action: #selector(acilisDegistir), keyEquivalent: "")
+        a.target = self
+        a.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        m.addItem(.separator())
+        m.addItem(withTitle: Dil.sec("Quit", "Çık"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        return m
+    }
+
+    @objc private func acilisDegistir() {
+        let s = SMAppService.mainApp
+        do { if s.status == .enabled { try s.unregister() } else { try s.register() } } catch {
+            let u = NSAlert(error: error)
+            NSApp.activate()
+            u.runModal()
+        }
+    }
+
+    // MARK: - Geliştirme
+
+    /// Gerçek öğe ve pencereyle üzerine gelme, açma ve kapanmayı sırayla çalıştırıp yerlerini yazar (--check).
+    private func dene() {
+        func yaz(_ ad: String) { print(ad, "hap", hapYeri ?? .zero, "|", ada.durum); fflush(stdout) }
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            yaz("kapali")
+            // İmleç başka yerdeyken: üzerine gelindi sanıp açılan hap kendiliğinden kapanmalı.
+            if let y = hapYeri { ada.uzerineGelindi(y) }
+            try? await Task.sleep(for: .seconds(1))
+            yaz("imlec-uzakta")
+            if let y = hapYeri { ada.uzerineGelindi(y, izle: false) }
+            try? await Task.sleep(for: .seconds(1))
+            yaz("ust")
+            oge.button?.performClick(nil)
+            try? await Task.sleep(for: .seconds(1))
+            yaz("acik")
+            if let i = CommandLine.arguments.firstIndex(of: "--check"), i + 1 < CommandLine.arguments.count { ada.resimle(CommandLine.arguments[i + 1]) }
+            ada.kapat()
+            try? await Task.sleep(for: .seconds(1))
+            yaz("kapandi")
+            NSApp.terminate(nil)
+        }
+    }
+
+    private func goruntule(_ klasor: String) {
+        let simdi = Date()
+        func yaz(_ hal: Hal, _ o: [Ajan: Olcum], _ ad: String, _ ajanlar: [Ajan] = Ajan.allCases, _ logolar: [Ajan: Logo] = Logo.hepsi) {
+            let c = ImageRenderer(content: AdaGorunumu(hal: hal, ajanlar: ajanlar, olcumler: o, simdi: simdi, logolar: logolar).padding(12).background(Color(red: 0.66, green: 0.81, blue: 0.87)))
+            c.scale = 4
+            guard let g = c.cgImage else { return }
+            try? NSBitmapImageRep(cgImage: g).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(klasor)/\(ad).png"))
+        }
+        func olcum(_ bes: Double, _ hafta: Double, _ saat: Double) -> Olcum {
+            Olcum(gruplar: [Grup(besSaat: Pencere(kalan: bes, yenilenme: simdi + saat * 3600), hafta: Pencere(kalan: hafta, yenilenme: simdi + 6 * 86400))], zaman: simdi)
+        }
+        let ornek: [Ajan: Olcum] = [.claude: olcum(62, 88, 2), .codex: olcum(35, 71, 1), .antigravity: olcum(94, 80, 4)]
+        var sorunlu = ornek
+        sorunlu[.claude] = Olcum(gruplar: [Grup(besSaat: Pencere(kalan: 40), hafta: Pencere(kalan: 89))], zaman: simdi - 3600)
+        sorunlu[.codex] = Olcum(gruplar: [Grup(besSaat: Pencere(kalan: 70), hafta: Pencere(kalan: 6))], zaman: simdi)
+        sorunlu[.antigravity] = nil
+        for (hal, ad) in [(Hal.kapali, "kapali"), (.ust, "ust"), (.acik, "acik")] {
+            yaz(hal, ornek, ad)
+            yaz(hal, sorunlu, ad + "-sorunlu")
+            yaz(hal, ornek, ad + "-sade", Ajan.allCases, [:])
+            yaz(hal, ornek, ad + "-uygulama", Ajan.allCases, Dictionary(uniqueKeysWithValues: Ajan.allCases.compactMap { a in Logo.uygulamadan(a).map { (a, $0) } }))
+            yaz(hal, ornek, ad + "-tek", [.codex], [:])
+            yaz(hal, [:], ad + "-yok", [])
+        }
+    }
+}

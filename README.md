@@ -1,0 +1,73 @@
+# Dwindle
+
+A tiny Mac menu bar app that shows how much of your Claude Code, Codex and Antigravity limits you have left.
+
+I use all three and wanted to see what was left without opening each one. So I vibe coded this. It does what I needed, and it is here in case you need it too. It is my first open source project.
+
+![The pill in the menu bar](docs/pill.png)
+
+![The panel with three agents, their 5-hour and weekly limits](docs/panel.png)
+
+## What it does
+
+- A small pill sits in the menu bar with one ring per agent. The fuller the ring, the more you have left.
+- Hover to see the numbers. Click to open the panel: the outer ring is the 5-hour limit, the inner ring is the weekly one.
+- At 10% or less the ring turns red and the number stays visible.
+- `?` means the measurement is more than 15 minutes old. `–` means there is no valid measurement. `W 6` means 6% of the weekly limit is left.
+- Right-click for the last measurement time, start at login and quit.
+
+Only the agents installed on your Mac are shown. For Antigravity it shows the limit of the Gemini models. The app speaks English, and Turkish when your Mac does.
+
+## Install
+
+You need macOS 14 or later, Xcode 16 or later, and at least one of the three agents, signed in. There is no ready-made download; you build it yourself:
+
+```bash
+./build.sh
+open "Dwindle.app"
+```
+
+`build.sh` builds the app into this folder. Move it to Applications if you like. It also compiles for Intel Macs, but I have not tried it on a real one.
+
+## How it reads the limits
+
+It runs the agents' own commands. It sends no prompt to a model, and it does not read or store your sign-in details.
+
+| Agent | Command |
+|---|---|
+| Claude Code | `claude -p /usage` |
+| Codex | `codex app-server`, method `account/rateLimits/read` |
+| Antigravity | `agy usage --json` |
+
+- When you use an agent on this Mac, its conversation files change, and the app measures that agent within seconds. It only looks at which files changed, not at what is in them.
+- Use from your phone or another computer shows up through a regular measurement: every 30 seconds for Claude Code and Codex, every minute for Antigravity. In Low Power Mode it is every minute for all. It stops while the display is off and slows down when an agent keeps returning errors.
+- To find the commands, it asks your login shell for its `PATH` once at start.
+
+These commands belong to the agents and can change. If one does, that agent shows `–` or an old measurement until the app is fixed.
+
+## Icons
+
+There are no company logos in this repository. Dwindle reads each logo from the agent's app installed on your Mac, and falls back to that app's icon, then to a plain symbol.
+
+If a logo is missing, or you want a different one, paste this to your own agent:
+
+```text
+Dwindle is a menu bar app that shows my Claude, Codex and Antigravity limits.
+Find the logos of the agents I use in the apps installed on this Mac, without
+changing those apps. Save each one as a square PNG with a transparent
+background, at least 128 pixels wide, that reads well on black. Put them in
+~/Library/Application Support/Dwindle/Icons as claude.png, codex.png and
+antigravity.png. Skip any you cannot find. Then quit and reopen Dwindle.
+```
+
+## Development
+
+`swift test` runs the tests. `"Dwindle.app/Contents/MacOS/Dwindle" --log` prints each measurement, and `--render <folder>` draws every state to PNG files with sample values. Names and comments in the code are in Turkish.
+
+## Not affiliated
+
+This is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI or Google. Claude, Codex, Gemini and Antigravity are trademarks of their owners.
+
+## License
+
+[MIT](LICENSE)

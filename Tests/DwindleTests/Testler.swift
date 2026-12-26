@@ -1,0 +1,131 @@
+import XCTest
+@testable import Dwindle
+
+final class Testler: XCTestCase {
+    let simdi = ISO8601DateFormatter().date(from: "2026-12-26T12:22:00Z")!
+    func t(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
+
+    func testClaude() throws {
+        let c = #"{"modelUsage":{},"result":"Plan\n\nCurrent session: 59% used · resets Dec 26 at 4:50pm (Europe/Istanbul)\nCurrent week (all models): 11% used · resets Jan 2, 2027 at 1am (Europe/Istanbul)\n"}"#
+        let g = try Cozucu.claude(c, simdi: simdi).gruplar[0]
+        XCTAssertEqual(g.besSaat, Pencere(kalan: 41, yenilenme: t("2026-12-26T13:50:00Z")))
+        XCTAssertEqual(g.hafta, Pencere(kalan: 89, yenilenme: t("2027-01-01T22:00:00Z")))
+    }
+
+    func testClaudeYilsizVeSaatlik() {
+        XCTAssertEqual(Cozucu.claudeTarihi("Jan 2 at 1am (Europe/Istanbul)", simdi: simdi), t("2027-01-01T22:00:00Z"))
+        XCTAssertEqual(Cozucu.claudeTarihi("1am (Europe/Istanbul)", simdi: simdi), t("2026-12-26T22:00:00Z"))
+    }
+
+    func testModelCalistiysaDurur() {
+        let c = #"{"modelUsage":{"x":{}},"result":"Current session: 1% used"}"#
+        XCTAssertThrowsError(try Cozucu.claude(c, simdi: simdi)) { XCTAssertEqual($0 as? OkumaHatasi, .kotaHarcadi) }
+        let a = #"{"usage":{"total_tokens":5},"command":{"data":{"groups":[]}}}"#
+        XCTAssertThrowsError(try Cozucu.antigravity(a, simdi: simdi)) { XCTAssertEqual($0 as? OkumaHatasi, .kotaHarcadi) }
+    }
+
+    func testOturumKapaliysaDegerUydurulmaz() {
+        XCTAssertThrowsError(try Cozucu.claude(#"{"result":"Not logged in"}"#, simdi: simdi))
+        XCTAssertThrowsError(try Cozucu.codex(#"{"id":2,"error":{"message":"x"}}"#, simdi: simdi))
+        XCTAssertThrowsError(try Cozucu.antigravity("", simdi: simdi))
+    }
+
+    func testCodexPencereSuresineGore() throws {
+        let c = """
+        {"id":1,"result":{}}
+        {"id":2,"result":{"rateLimits":{"primary":{"usedPercent":16,"windowDurationMins":10080,"resetsAt":1798844095},"secondary":null}}}
+        """
+        let g = try Cozucu.codex(c, simdi: simdi).gruplar[0]
+        XCTAssertNil(g.besSaat)
+        XCTAssertEqual(g.hafta?.kalan, 84)
+    }
+
+    func testAntigravityGeminiIlkSirada() throws {
+        let c = #"{"command":{"data":{"groups":[{"name":"Claude and GPT models","buckets":[{"window":"5h","remaining_fraction":0.5}]},{"name":"Gemini Models","buckets":[{"window":"weekly","remaining_fraction":0.78,"reset_time":"2027-01-01T09:25:54Z"},{"window":"5h","remaining_fraction":0.29}]}]}}}"#
+        let g = try Cozucu.antigravity(c, simdi: simdi).gruplar
+        XCTAssertEqual(g.map(\.ad), ["Gemini modelleri", "Claude ve GPT modelleri"])
+        XCTAssertEqual(g[0].besSaat?.yuzde, 29)
+        XCTAssertEqual(g[0].hafta?.yenilenme, t("2027-01-01T09:25:54Z"))
+    }
+
+    func testBarDegeri() {
+        func bar(_ bes: Pencere?, _ hafta: Pencere?, yas: TimeInterval = 0) -> BarDegeri {
+            BarDegeri(Olcum(gruplar: [Grup(besSaat: bes, hafta: hafta)], zaman: simdi - yas), simdi: simdi)
+        }
+        XCTAssertEqual(bar(.init(kalan: 41), .init(kalan: 30)).metin, "41")
+        // Hafta bitmek üzereyse o gösterilir.
+        XCTAssertEqual(bar(.init(kalan: 70), .init(kalan: 6)).metin, Dil.sec("W 6", "H 6"))
+        XCTAssertTrue(bar(.init(kalan: 70), .init(kalan: 6)).az)
+        // Eski ölçüm güncel gibi görünmez.
+        XCTAssertEqual(bar(.init(kalan: 41), nil, yas: 3600).metin, "41?")
+        XCTAssertTrue(bar(.init(kalan: 41), nil, yas: 3600).soluk)
+        // 5 saatlik pencere yenilendiyse eski oran gösterilmez.
+        XCTAssertEqual(bar(.init(kalan: 41, yenilenme: simdi - 1), .init(kalan: 80)).metin, Dil.sec("W 80", "H 80"))
+        XCTAssertEqual(bar(.init(kalan: 41, yenilenme: simdi - 1), nil).metin, "–")
+        XCTAssertEqual(BarDegeri(nil, simdi: simdi).metin, "–")
+    }
+
+    func testYanitVermeyenKomutZamanAsiminaUgrar() {
+        XCTAssertThrowsError(try Okuyucu.calistir("/bin/sleep", ["30"], sure: 0.3)) {
+            XCTAssertEqual($0 as? OkumaHatasi, .yanitYok)
+        }
+    }
+
+    func testAdaYerlesimi() {
+        func deger(_ y: Double?) -> BarDegeri { BarDegeri(y.map { Olcum(gruplar: [Grup(besSaat: .init(kalan: $0))], zaman: simdi) }, simdi: simdi) }
+        let normal = [deger(40), deger(81), deger(93)]
+        let kapali = Yerlesim(.kapali, normal)
+        XCTAssertLessThan(kapali.boy.width, 116) // Önceki göstergeden dar.
+        XCTAssertEqual(kapali.hucreler.map(\.metinGorunur), [false, false, false])
+        // Az kalan ajanın sayısı kapalıyken de görünür.
+        XCTAssertEqual(Yerlesim(.kapali, [deger(8), deger(81), deger(93)]).hucreler.map(\.metinGorunur), [true, false, false])
+        XCTAssertEqual(Yerlesim(.kapali, [deger(nil), deger(81), deger(93)]).hucreler.map(\.metinGorunur), [true, false, false])
+        for hal in [Hal.kapali, .ust, .acik] {
+            let y = Yerlesim(hal, normal)
+            for h in y.hucreler { XCTAssertLessThanOrEqual(h.halka.maxX, y.boy.width); XCTAssertLessThanOrEqual(h.halka.maxY, y.boy.height) }
+        }
+    }
+
+    func testIzlenenDosyalar() {
+        func a(_ y: String) -> Ajan? { Izleyici.ajan("/ev" + y, ev: "/ev") }
+        XCTAssertEqual(a("/.claude/projects/p/x.jsonl"), .claude)
+        XCTAssertEqual(a("/.codex/sessions/2026/12/26/r.jsonl"), .codex)
+        XCTAssertEqual(a("/.gemini/antigravity-cli/brain/x/.system_generated/logs/transcript.jsonl"), .antigravity)
+        XCTAssertEqual(a("/.gemini/antigravity/conversations/x.db"), .antigravity)
+        // Ölçümün kendi yazdıkları tetiklemez.
+        XCTAssertNil(a("/.gemini/antigravity-cli/log/cli-1.log"))
+        XCTAssertNil(a("/.codex/state_5.sqlite-wal"))
+        XCTAssertNil(a("/.claude/projects/p/memory/not.md"))
+    }
+
+    func testPlan() {
+        XCTAssertEqual(Plan.bekleme(.claude, sonOlcum: nil, hata: 0, simdi: simdi), 2)
+        XCTAssertEqual(Plan.bekleme(.claude, sonOlcum: simdi - 10, hata: 0, simdi: simdi), 20)
+        XCTAssertEqual(Plan.bekleme(.codex, sonOlcum: simdi - 14, hata: 0, simdi: simdi), 2)
+        XCTAssertEqual(Plan.bekleme(.codex, sonOlcum: simdi - 20, hata: 1, simdi: simdi), 100)
+        XCTAssertEqual(Plan.aralik(.claude, hata: 9), 900)
+    }
+
+    func testKomutArama() throws {
+        let k = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: k, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: k) }
+        XCTAssertNil(Okuyucu.yol("claude", ["/yok", k.path]))
+        let d = k.appendingPathComponent("claude")
+        try Data("#!/bin/sh\n".utf8).write(to: d)
+        XCTAssertNil(Okuyucu.yol("claude", [k.path])) // Çalıştırılamaz dosya sayılmaz.
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: d.path)
+        XCTAssertEqual(Okuyucu.yol("claude", ["/yok", k.path]), d.path)
+        XCTAssertEqual(Okuyucu.yol("agy", ["/yok"], ek: [d.path]), d.path)
+    }
+
+    func testSimgeKlasoru() throws {
+        let k = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: k, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: k) }
+        XCTAssertNil(Logo.klasorden(.codex, k.path))
+        let r = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        try r.representation(using: .png, properties: [:])!.write(to: k.appendingPathComponent("codex.png"))
+        XCTAssertNotNil(Logo.klasorden(.codex, k.path))
+    }
+}

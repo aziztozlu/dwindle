@@ -1,0 +1,107 @@
+import Foundation
+
+@MainActor
+final class Depo: ObservableObject {
+    @Published private(set) var olcumler: [Ajan: Olcum] = [:]
+    @Published private(set) var hatalar: [Ajan: OkumaHatasi] = [:]
+    /// Yalnız bu Mac'te kurulu ajanlar gösterilir ve ölçülür.
+    @Published private(set) var kurulu: [Ajan] = []
+    /// Kurulu ajanlar en az bir kez arandı.
+    @Published private(set) var arandi = false
+    /// Bütün ajanlar birden ölçülüyor (Yenile ya da açılış).
+    @Published private(set) var olculuyor = false
+    /// Geliştirme için olay günlüğü (--log).
+    var gunluk: ((String) -> Void)?
+
+    private var durdurulan: Set<Ajan> = []
+    private var suren: Set<Ajan> = []
+    private var hataSayisi: [Ajan: Int] = [:]
+    private var baslangic: [Ajan: Date] = [:]
+    private var sonKullanim: [Ajan: Date] = [:]
+    private var planli: [Ajan: Task<Void, Never>] = [:]
+
+    init() {
+        // Son ölçüm saklanır; açılışta kendi saatiyle, eskiyse eski olarak görünür.
+        if let d = UserDefaults.standard.data(forKey: "olcumler"),
+           let kayit = try? JSONDecoder().decode([Ajan: Olcum].self, from: d) {
+            olcumler = kayit
+            kurulu = Ajan.allCases.filter { kayit[$0] != nil }
+        }
+    }
+
+    func yenile() async {
+        guard !olculuyor else { return }
+        olculuyor = true
+        defer { olculuyor = false }
+        await kuruluBak()
+        await olc(kurulu)
+    }
+
+    private func kuruluBak() async {
+        let k = await Task.detached { Ajan.allCases.filter { Okuyucu.yol($0) != nil } }.value
+        if k != kurulu { kurulu = k }
+        if !arandi { arandi = true }
+    }
+
+    /// Başka cihazdaki kullanım burada dosya bırakmaz; onu bu düzenli ölçüm yakalar. Yeni ölçülmüş ajan atlanır.
+    func duzenliOlc() async {
+        await kuruluBak()
+        await olc(vaktiGelen(Plan.duzenli))
+    }
+
+    private func vaktiGelen(_ enAz: (Ajan) -> TimeInterval) -> [Ajan] {
+        kurulu.filter { Date().timeIntervalSince(baslangic[$0] ?? .distantPast) >= max(enAz($0), Plan.aralik($0, hata: hataSayisi[$0] ?? 0)) - 3 }
+    }
+
+    /// Hapa bakılınca: başka cihazdaki kullanım da görünsün. Sayılar yeni ölçüm gelene kadar durur.
+    func bakildi() async { await olc(vaktiGelen { _ in 0 }) }
+
+    func kullanildi(_ a: Ajan) {
+        sonKullanim[a] = Date()
+        gunluk?("\(a.rawValue) kullanıldı")
+        planla(a)
+    }
+
+    private func planla(_ a: Ajan) {
+        guard kurulu.contains(a), planli[a] == nil, !durdurulan.contains(a) else { return }
+        let sure = Plan.bekleme(a, sonOlcum: baslangic[a], hata: hataSayisi[a] ?? 0, simdi: Date())
+        planli[a] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(sure))
+            guard let self else { return }
+            planli[a] = nil
+            await olc([a])
+        }
+    }
+
+    private func olc(_ ajanlar: [Ajan]) async {
+        let sira = ajanlar.filter { !durdurulan.contains($0) && !suren.contains($0) }
+        let an = Date()
+        for a in sira { suren.insert(a); baslangic[a] = an }
+        await withTaskGroup(of: (Ajan, Result<Olcum, Error>).self) { grup in
+            for a in sira {
+                grup.addTask {
+                    do { return (a, .success(try await Okuyucu.oku(a))) } catch { return (a, .failure(error)) }
+                }
+            }
+            for await (a, sonuc) in grup {
+                suren.remove(a)
+                switch sonuc {
+                case .success(let o):
+                    olcumler[a] = o
+                    hatalar[a] = nil
+                    hataSayisi[a] = nil
+                    gunluk?("\(a.rawValue) ölçüldü: \(o.gruplar.map { "\($0.besSaat?.kalan ?? -1)/\($0.hafta?.kalan ?? -1)" })")
+                case .failure(let h):
+                    let hata = h as? OkumaHatasi ?? .yanitYok
+                    hatalar[a] = hata
+                    hataSayisi[a, default: 0] += 1
+                    if hata == .kotaHarcadi { durdurulan.insert(a) }
+                    gunluk?("\(a.rawValue) hata: \(hata)")
+                }
+                // Ölçüm başlarken ya da sürerken kullanım olduysa onu kaçırmış olabilir; bir kez daha ölçülür.
+                if let k = sonKullanim[a], k > an.addingTimeInterval(-Plan.pay) { planla(a) }
+            }
+        }
+        if let d = try? JSONEncoder().encode(olcumler) { UserDefaults.standard.set(d, forKey: "olcumler") }
+    }
+}
