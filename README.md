@@ -8,10 +8,6 @@ I use several of these and wanted to see what was left without opening each one.
 
 ![The panel with three agents, their 5-hour and weekly limits](docs/panel.png)
 
-![The panel in the light appearance](docs/panel-light.png)
-
-![Settings in the panel: tools, appearance and how often to measure](docs/settings.png)
-
 ## What it does
 
 - A small pill sits in the menu bar with one ring per agent. The fuller the ring, the more you have left.

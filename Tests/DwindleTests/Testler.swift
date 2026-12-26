@@ -86,6 +86,13 @@ final class Testler: XCTestCase {
         XCTAssertEqual(b.gizli, [])
     }
 
+    func testPaneldekiZamanKisadir() {
+        // Gece yarısını geçen yenilenme de sütuna sığsın diye yalnız saat yazar.
+        XCTAssertEqual(Bicim.kisa(simdi + 20 * 3600, simdi: simdi).count, 5)
+        XCTAssertTrue(Bicim.kisa(simdi - 20 * 3600, simdi: simdi).contains(":"))
+        XCTAssertFalse(Bicim.kisa(simdi - 2 * 86_400, simdi: simdi).contains(":"))
+    }
+
     func testOzelAralik() {
         XCTAssertEqual(OzelAralik(saniye: 180), OzelAralik(sayi: 3, dakika: true))
         XCTAssertEqual(OzelAralik(saniye: 45), OzelAralik(sayi: 45, dakika: false))

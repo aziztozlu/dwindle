@@ -82,6 +82,7 @@ struct AyarSatirlari: View {
                 .foregroundStyle(secili ? tema.yazi : tema.gri)
                 .frame(maxWidth: .infinity).frame(height: 26)
                 .background(secili ? tema.secili : .clear, in: Capsule())
+                .overlay(Capsule().strokeBorder(secili ? tema.kenar : .clear, lineWidth: 0.5))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -122,6 +123,7 @@ struct AyarSatirlari: View {
         }
         .frame(maxWidth: .infinity).frame(height: 26)
         .background(tema.secili, in: Capsule())
+        .overlay(Capsule().strokeBorder(tema.kenar, lineWidth: 0.5))
     }
 
     private func sec(_ s: Secim) {

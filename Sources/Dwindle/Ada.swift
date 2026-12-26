@@ -8,6 +8,14 @@ enum Bicim {
         return f.string(from: d)
     }
 
+    /// Panelin dar sütunu için: bir günden yakınsa yalnız saat, değilse yalnız tarih.
+    static func kisa(_ d: Date, simdi: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: Dil.sec("en_GB", "tr_TR"))
+        f.dateFormat = abs(d.timeIntervalSince(simdi)) < 86_400 ? "HH:mm" : "d MMM"
+        return f.string(from: d)
+    }
+
     static func gun(_ d: Date, simdi: Date) -> String {
         if Calendar.current.isDate(d, inSameDayAs: simdi) { return saat(d, simdi: simdi) }
         let f = DateFormatter()
@@ -111,8 +119,8 @@ struct Tema {
             iz = (.white.opacity(0.24), .white.opacity(0.16)); kenar = .clear
         } else {
             zemin = .white; yazi = Color(white: 0.115); gri = Color(white: 0.385); soluk = Color(white: 0.56); icHalka = Color(white: 0.525)
-            kirmizi = Color(red: 0.843, green: 0, blue: 0.082); dugme = Color(white: 0.925); secili = .white
-            iz = (.black.opacity(0.13), .black.opacity(0.09)); kenar = .black.opacity(0.22)
+            kirmizi = Color(red: 0.843, green: 0, blue: 0.082); dugme = Color(white: 0.89); secili = .white
+            iz = (.black.opacity(0.13), .black.opacity(0.09)); kenar = .black.opacity(0.3)
         }
     }
 }
@@ -201,8 +209,8 @@ struct AdaGorunumu: View {
                 Text("–").font(.system(size: 13, weight: .semibold)).foregroundStyle(tema.gri)
                     .frame(width: 30, height: y.boy.height).opacity(acik ? 0 : 1)
                 Text(arandi ? Dil.sec("No supported agent\nfound on this Mac", "Bu Mac’te desteklenen\najan bulunamadı") : Dil.sec("Searching", "Aranıyor"))
-                    .font(.system(size: 12)).foregroundStyle(tema.yazi).fixedSize()
-                    .offset(x: 44, y: 22).opacity(acik ? 1 : 0)
+                    .font(.system(size: 12)).foregroundStyle(tema.yazi).multilineTextAlignment(.center).fixedSize()
+                    .frame(width: y.boy.width, height: y.boy.height).opacity(acik ? 1 : 0)
             }
             if ayar, let ayarlar {
                 AyarSatirlari(ayarlar: ayarlar, tema: tema, gorunen: ajanlar, bilgi: $bilgi)
@@ -294,10 +302,10 @@ struct AdaGorunumu: View {
         // 5 saatlik limiti olmayan ajanda büyük sayı haftanın (ya da ayın) kendisidir.
         let tek = bes == nil && hafta != nil
         let ana = bes ?? hafta, pencere = tek ? grup?.hafta : grup?.besSaat
-        let altSatir: String = if let olcum, eski { Dil.sec("Old reading", "Eski ölçüm") + " \(Bicim.saat(olcum.zaman, simdi: simdi))" }
+        let altSatir: String = if let olcum, eski { Dil.sec("Old reading", "Eski ölçüm") + " \(Bicim.kisa(olcum.zaman, simdi: simdi))" }
             else if olcum == nil { hatalar[ajan] == nil ? Dil.sec("Reading", "Ölçülüyor") : Dil.sec("Couldn’t read", "Ölçülemedi") }
             else if pencere?.yenilendi(simdi) == true { Dil.sec("Just reset", "Yeni yenilendi") }
-            else if let t = pencere?.yenilenme { Dil.sec("Resets", "Yenilenme") + " \(tek ? Bicim.gun(t, simdi: simdi) : Bicim.saat(t, simdi: simdi))" }
+            else if let t = pencere?.yenilenme { Dil.sec("Resets", "Yenilenme") + " \(tek ? Bicim.gun(t, simdi: simdi) : Bicim.kisa(t, simdi: simdi))" }
             else if tek { " " }
             else { Dil.sec("5-hour limit", "5 saatlik limit") }
         return VStack(spacing: 1) {
@@ -311,7 +319,7 @@ struct AdaGorunumu: View {
             } else {
                 HStack(spacing: 3) {
                     Text(Dil.sec("Week", "Hafta"))
-                    Text(hafta.map { Dil.yuzde($0) } ?? "–").foregroundStyle((hafta ?? 100) <= BarDegeri.azSiniri ? tema.kirmizi : tema.yazi)
+                    Text(hafta.map { Dil.yuzde($0) } ?? "–").foregroundStyle(eski ? tema.gri : (hafta ?? 100) <= BarDegeri.azSiniri ? tema.kirmizi : tema.yazi)
                 }
                 .padding(.top, 5)
             }
