@@ -201,7 +201,7 @@ final class Uygulama: NSObject, NSApplicationDelegate {
         }
     }
 
-    private static let uc: [Ajan] = [.claude, .codex, .antigravity]
+    nonisolated private static let uc: [Ajan] = [.claude, .codex, .antigravity]
 
     private func goruntule(_ klasor: String) {
         let simdi = Date(), uc = Self.uc

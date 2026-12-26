@@ -53,7 +53,7 @@ struct Logo {
         case .claude: "com.anthropic.claudefordesktop"
         case .codex: "com.openai.codex"
         case .antigravity: "com.google.antigravity"
-        case .grok: "ai.x.grok"
+        case .grok: "com.todesktop.230313mzl4w4u92" // Grok Build
         }
         return NSWorkspace.shared.urlForApplication(withBundleIdentifier: kimlik)
             .map { Logo(resim: NSWorkspace.shared.icon(forFile: $0.path), olcek: 1.22) }

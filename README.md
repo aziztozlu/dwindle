@@ -1,12 +1,16 @@
 # Dwindle
 
-A tiny Mac menu bar app that shows how much of your Claude Code, Codex and Antigravity limits you have left.
+A tiny Mac menu bar app that shows how much of your Claude Code, Codex, Antigravity and Grok limits you have left.
 
-I use all three and wanted to see what was left without opening each one. So I vibe coded this. It does what I needed, and it is here in case you need it too. It is my first open source project.
+I use several of these and wanted to see what was left without opening each one. So I vibe coded this. It does what I needed, and it is here in case you need it too. It is my first open source project.
 
 ![The pill in the menu bar](docs/pill.png)
 
 ![The panel with three agents, their 5-hour and weekly limits](docs/panel.png)
+
+![The panel in the light appearance](docs/panel-light.png)
+
+![Settings in the panel: tools, appearance and how often to measure](docs/settings.png)
 
 ## What it does
 
@@ -14,13 +18,20 @@ I use all three and wanted to see what was left without opening each one. So I v
 - Hover to see the numbers. Click to open the panel: the outer ring is the 5-hour limit, the inner ring is the weekly one.
 - At 10% or less the ring turns red and the number stays visible. If the weekly limit is that low, the pill shows it instead of the 5-hour one.
 - `?` means the measurement is more than 15 minutes old. `–` means there is no valid measurement.
-- Right-click for the last measurement time, start at login and quit.
+- An agent with only a weekly (or monthly) limit, like Grok, has a single ring.
+- Right-click for the last measurement time, settings, start at login and quit.
+
+The button at the top left of the panel turns it into the settings:
+
+- **Tools:** click a ring to hide or show that agent. Hidden agents are not measured.
+- **Appearance:** follow the system, light or dark. It starts dark.
+- **Measure:** automatic, every 30 seconds, every minute, only after use and when you look, or your own interval from 30 seconds to 10 minutes.
 
 Only the agents installed on your Mac are shown. For Antigravity it shows the limit of the Gemini models. The app speaks English, and Turkish when your Mac does.
 
 ## Install
 
-You need macOS 14 or later, Xcode 16 or later, and at least one of the three agents, signed in. There is no ready-made download; you build it yourself:
+You need macOS 14 or later, Xcode 16 or later, and at least one of the four agents, signed in. There is no ready-made download; you build it yourself:
 
 ```bash
 ./build.sh
@@ -46,6 +57,9 @@ It runs the agents' own commands. It sends no prompt to a model, and it does not
 | Claude Code | `claude -p /usage` |
 | Codex | `codex app-server`, method `account/rateLimits/read` |
 | Antigravity | `agy usage --json` |
+| Grok | `grok usage --json`, only from `~/.grok/bin` |
+
+Grok needs its command-line tool; the Grok Build app alone is not enough. I have not tried Grok with a real account yet, so it may show `–`.
 
 - When you use an agent on this Mac, its conversation files change, and the app measures that agent within seconds. It only looks at which files changed, not at what is in them.
 - Use from your phone or another computer shows up through a regular measurement: every 2 minutes, or every 5 minutes for an agent you have not used for half an hour. Pointing at the pill also measures. It stops while the display is off and slows down when an agent keeps returning errors.
@@ -54,9 +68,9 @@ It runs the agents' own commands. It sends no prompt to a model, and it does not
 
 - It makes no network connection of its own; the agents' commands talk to their own services. It stores only the last measurement, on your Mac.
 
-The companies behind the agents have not reviewed or approved this app, and the regular measurements run on your own account. To choose your own interval in seconds, run `defaults write io.github.aziztozlu.dwindle interval 30` (30 is the shortest; Antigravity stays at 60 or more) and reopen Dwindle.
+The companies behind the agents have not reviewed or approved this app, and the regular measurements run on your own account. You can change how often they run, or turn them off, in the settings. Antigravity is measured at most once a minute.
 
-**Antigravity:** Google's terms allow running its command-line tool without its interface, but they do not mention regular measurements like these. A reply on [Google's developer forum](https://discuss.ai.google.dev/t/policy-clarification-using-agy-p-usage-output-format-json-for-a-personal-local-dashboard-google-ai-pro/203369) says automated polling with `agy -p` is not supported on personal plans. Dwindle runs `agy usage --json` instead, but also on a timer. Google can suspend Antigravity access for breaking its [terms](https://antigravity.google/terms), so decide for yourself whether to use Dwindle with it.
+**Antigravity:** Google's terms allow running its command-line tool without its interface, but they do not mention regular measurements like these. A reply on [Google's developer forum](https://discuss.ai.google.dev/t/policy-clarification-using-agy-p-usage-output-format-json-for-a-personal-local-dashboard-google-ai-pro/203369) says automated polling with `agy -p` is not supported on personal plans. Dwindle runs `agy usage --json` instead, but also on a timer. Google can suspend Antigravity access for breaking its [terms](https://antigravity.google/terms), so decide for yourself whether to use Dwindle with it. You can hide it, or set Measure to "On look" so nothing runs on a timer.
 
 These commands belong to the agents and can change. If one does, that agent shows `–` or an old measurement until the app is fixed.
 
@@ -67,12 +81,13 @@ Dwindle does not ship any company logos. It reads each logo from the agent's app
 If a logo is missing, or you want a different one, paste this to your own agent:
 
 ```text
-Dwindle is a menu bar app that shows my Claude, Codex and Antigravity limits.
+Dwindle is a menu bar app that shows my Claude, Codex, Antigravity and
+Grok limits.
 Find the logos of the agents I use in the apps installed on this Mac, without
 changing those apps. Save each one as a square PNG with a transparent
-background, at least 128 pixels wide, that reads well on black. Put them in
-~/Library/Application Support/Dwindle/Icons as claude.png, codex.png and
-antigravity.png. Skip any you cannot find. Do not download anything or write
+background, at least 128 pixels wide, that reads well on both black and white. Put them in
+~/Library/Application Support/Dwindle/Icons as claude.png, codex.png,
+antigravity.png and grok.png. Skip any you cannot find. Do not download anything or write
 anywhere else. Then quit and reopen Dwindle.
 ```
 
@@ -82,7 +97,7 @@ anywhere else. Then quit and reopen Dwindle.
 
 ## Not affiliated
 
-This is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI or Google. Claude, Codex, Gemini and Antigravity are trademarks of their owners, and so are the logos in the screenshots above.
+This is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI, Google or xAI. Claude, Codex, Gemini, Antigravity and Grok are trademarks of their owners, and so are the logos in the screenshots above.
 
 ## License
 
