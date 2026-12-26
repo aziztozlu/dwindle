@@ -27,16 +27,28 @@ Only the agents installed on your Mac are shown. For Antigravity it shows the li
 
 ## Install
 
-You need macOS 14 or later, Xcode 16 or later, and at least one of the four agents, signed in. There is no ready-made download; you build it yourself:
+You need macOS 14 or later and at least one of the four agents, signed in.
+
+1. Download the `.dmg` from the [latest release](https://github.com/aziztozlu/dwindle/releases/latest).
+2. Open it and drag Dwindle to Applications.
+3. Open Dwindle from Applications. The rings appear in the menu bar; there is no Dock icon.
+
+The app is signed and notarized by Apple. The same download works on Apple Silicon and Intel, but I have not tried it on a real Intel Mac. It does not update itself: to update, quit Dwindle and replace it with the new version.
+
+### Build it yourself
+
+You also need Xcode 16 or later:
 
 ```bash
 ./build.sh
 open "Dwindle.app"
 ```
 
-`build.sh` builds the app into this folder. Move it to Applications if you like. It also compiles for Intel Macs, but I have not tried it on a real one.
+`build.sh` builds the app into this folder. Move it to Applications if you like.
 
-To remove it, right-click the pill, turn off Start at login, quit, and delete the app. This clears the saved measurement:
+### Remove it
+
+Right-click the pill, turn off Start at login, quit, and delete the app. This clears the saved measurement:
 
 ```bash
 defaults delete io.github.aziztozlu.dwindle
@@ -72,7 +84,7 @@ These commands belong to the agents and can change. If one does, that agent show
 
 ## Icons
 
-Dwindle does not ship any company logos. It reads each logo from the agent's app installed on your Mac, and falls back to that app's icon, then to a plain symbol.
+Dwindle does not ship any company logos, only its own icon. It reads each logo from the agent's app installed on your Mac, and falls back to that app's icon, then to a plain symbol.
 
 If a logo is missing, or you want a different one, paste this to your own agent:
 
@@ -89,7 +101,7 @@ anywhere else. Then quit and reopen Dwindle.
 
 ## Development
 
-`swift test` runs the tests. `"Dwindle.app/Contents/MacOS/Dwindle" --log` prints each measurement, and `--render <folder>` draws every state to PNG files with sample values. Names and comments in the code are in Turkish.
+`swift test` runs the tests. `"Dwindle.app/Contents/MacOS/Dwindle" --log` prints each measurement, and `--render <folder>` draws every state to PNG files with sample values. `./release.sh --dene` builds the download without signing it for distribution. Names and comments in the code are in Turkish.
 
 ## Not affiliated
 
