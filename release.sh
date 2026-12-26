@@ -29,7 +29,9 @@ rm -rf Dwindle.app dist
 DWINDLE_EVRENSEL=1 ./build.sh
 
 IKILI=Dwindle.app/Contents/MacOS/Dwindle
-lipo "$IKILI" -verify_arch arm64 x86_64 || { echo "İki işlemci türü birden yok."; exit 1; }
+for TUR in arm64 x86_64; do
+  lipo "$IKILI" -verify_arch "$TUR" || { echo "Pakette $TUR yok."; exit 1; }
+done
 if strings -a -arch all "$IKILI" | grep -F -e "$HOME" -e "$PWD"; then echo "Uygulamada bu Mac'in klasör yolu kalmış."; exit 1; fi
 codesign --verify --strict --verbose=2 Dwindle.app
 
