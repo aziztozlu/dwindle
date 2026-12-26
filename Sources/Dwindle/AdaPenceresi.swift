@@ -26,12 +26,23 @@ final class AdaPenceresi {
     private struct Icerik: View {
         @ObservedObject var model: Model
         @ObservedObject var depo: Depo
+        @ObservedObject var ayarlar: Ayarlar
+        var gec: (Hal) -> Void
+
+        /// Yeniden gösterilen araç hemen ölçülür.
+        private func aracDegistir(_ a: Ajan) -> Bool {
+            var oldu = false
+            withAnimation(.easeOut(duration: 0.15)) { oldu = ayarlar.degistir(a, kurulu: depo.kurulu) }
+            if oldu, depo.gorunen.contains(a) { Task { await depo.bakildi() } }
+            return oldu
+        }
 
         var body: some View {
             TimelineView(.periodic(from: .now, by: 30)) { t in
-                AdaGorunumu(hal: model.hal, ajanlar: depo.kurulu, olcumler: depo.olcumler, hatalar: depo.hatalar, olculuyor: depo.olculuyor,
-                            simdi: t.date, arandi: depo.arandi, yenile: { Task { await depo.yenile() } })
-                    .shadow(color: .black.opacity(model.hal == .acik ? 0.35 : 0), radius: 18, y: 8)
+                AdaGorunumu(hal: model.hal, ajanlar: depo.gorunen, kurulu: depo.kurulu, tema: Tema(koyu: ayarlar.koyu), olcumler: depo.olcumler, hatalar: depo.hatalar, olculuyor: depo.olculuyor,
+                            simdi: t.date, arandi: depo.arandi, yenile: { Task { await depo.yenile() } },
+                            ayarlar: ayarlar, ayarAc: { gec(.ayar) }, ayarKapat: { gec(.acik) }, aracDegistir: aracDegistir)
+                    .shadow(color: .black.opacity(model.hal.genis ? 0.35 : 0), radius: 18, y: 8)
                     // Üzerine gelince 4 nokta uzar; üstten 2, alttan 2.
                     .padding(.top, AdaPenceresi.ustPay - (model.hal == .ust ? 2 : 0))
                     .padding(.trailing, AdaPenceresi.yanPay - model.kayma)
@@ -50,6 +61,7 @@ final class AdaPenceresi {
     private var izleyici: Timer?
     private var disTik: Any?
     private var kapanis: Task<Void, Never>?
+    private var menuAcik = false
 
     init(depo: Depo) {
         self.depo = depo
@@ -62,18 +74,23 @@ final class AdaPenceresi {
         pencere.isReleasedWhenClosed = false
         pencere.animationBehavior = .none
         pencere.title = "Dwindle"
-        let g = NSHostingView(rootView: Icerik(model: model, depo: depo))
+        let g = NSHostingView(rootView: Icerik(model: model, depo: depo, ayarlar: depo.ayarlar, gec: { [weak self] in self?.genislet($0, nil) }))
         g.sizingOptions = []
         pencere.contentView = g
         pencere.tik = { [weak self] in
-            guard let self, self.model.hal != .acik else { return false }
+            guard let self, !self.model.hal.genis else { return false }
             self.ac(nil)
             return true
         }
         pencere.esc = { [weak self] in self?.kapat() }
         pencere.sagTik = { [weak self] e in
             guard let self, let v = self.pencere.contentView else { return }
+            // Menü bu pencereye bağlı: pencere gizlenirse o da kapanır. Kapanana kadar ada yerinde kalır.
+            self.kapanis?.cancel()
+            self.menuAcik = true
             NSMenu.popUpContextMenu(self.menu(), with: e, for: v)
+            self.menuAcik = false
+            if self.model.hal == .kapali { self.pencere.orderOut(nil) }
         }
     }
 
@@ -93,7 +110,7 @@ final class AdaPenceresi {
         izleyici?.invalidate()
         let t = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.model.hal == .ust else { return }
+                guard let self, self.model.hal == .ust, !self.menuAcik else { return }
                 if !self.adaYeri(.ust).insetBy(dx: -3, dy: -4).contains(NSEvent.mouseLocation) { self.kapat() }
             }
         }
@@ -102,11 +119,17 @@ final class AdaPenceresi {
     }
 
     func ac(_ yer: NSRect?) {
-        if model.hal == .acik { kapat(); return }
+        if model.hal.genis { kapat() } else { genislet(.acik, yer) }
+    }
+
+    func ayarAc(_ yer: NSRect?) { genislet(.ayar, yer) }
+
+    /// Paneli ya da ayarları açar; açıkken ikisi arasında geçer.
+    private func genislet(_ hal: Hal, _ yer: NSRect?) {
         if model.hal == .kapali { goster(yer ?? hap) }
         izleyici?.invalidate()
         let solSinir = (NSScreen.screens.first { $0.frame.intersects(hap) } ?? NSScreen.main)?.frame.minX ?? 0
-        gec(.acik, kayma: max(0, solSinir + 8 - (hap.maxX - panelBoyu.width)))
+        gec(hal, kayma: max(0, solSinir + 8 - (hap.maxX - boy(hal).width)))
         pencere.makeKey()
         disTik = disTik ?? NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated { self?.kapat() }
@@ -130,8 +153,10 @@ final class AdaPenceresi {
     private func goster(_ yer: NSRect) {
         kapanis?.cancel()
         hap = yer
-        let en = panelBoyu.width + 2 * Self.yanPay, boy = panelBoyu.height + Self.ustPay + 50
-        pencere.setFrame(NSRect(x: yer.maxX + Self.yanPay - en, y: yer.maxY + Self.ustPay - boy, width: en, height: boy), display: true)
+        // Pencere ikisinden büyüğüne göre açılır; panel ile ayarlar arasında geçerken ve araç gösterilirken yetsin.
+        let ayar = boy(.ayar)
+        let en = ayar.width + 2 * Self.yanPay, yukseklik = ayar.height + Self.ustPay + 50
+        pencere.setFrame(NSRect(x: yer.maxX + Self.yanPay - en, y: yer.maxY + Self.ustPay - yukseklik, width: en, height: yukseklik), display: true)
         pencere.contentView?.layoutSubtreeIfNeeded()
         pencere.orderFrontRegardless()
     }
@@ -144,10 +169,13 @@ final class AdaPenceresi {
         }
     }
 
-    private var panelBoyu: CGSize { Yerlesim(.acik, depo.kurulu.map { BarDegeri(depo.olcumler[$0], simdi: Date()) }, adlar: depo.kurulu.contains { Logo.hepsi[$0] == nil }).boy }
+    private func boy(_ hal: Hal) -> CGSize {
+        let ajanlar = hal == .ayar ? depo.kurulu : depo.gorunen
+        return Yerlesim(hal, ajanlar.map { BarDegeri(depo.olcumler[$0], simdi: Date()) }, adlar: ajanlar.contains { Logo.hepsi[$0] == nil }).boy
+    }
 
     private func adaYeri(_ hal: Hal) -> NSRect {
-        let b = Yerlesim(hal, depo.kurulu.map { BarDegeri(depo.olcumler[$0], simdi: Date()) }).boy
+        let b = boy(hal)
         return NSRect(x: hap.maxX - b.width, y: hap.maxY + 2 - b.height, width: b.width, height: b.height)
     }
 
@@ -155,6 +183,19 @@ final class AdaPenceresi {
     func tiklaDene() {
         let y = pencere.convertPoint(fromScreen: NSPoint(x: hap.midX, y: hap.midY))
         if let e = NSEvent.mouseEvent(with: .leftMouseDown, location: y, modifierFlags: [], timestamp: 0, windowNumber: pencere.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { pencere.sendEvent(e) }
+    }
+
+    /// Geliştirme için: büyümüş hapta sağ tık menüsünü açar, en geç `sure` sonra kapatır; açık kaldığı süreyi verir.
+    func menuDene(_ sure: TimeInterval) -> TimeInterval {
+        let asil = menu, m = asil()
+        menu = { m }
+        defer { menu = asil }
+        let t = Timer(timeInterval: sure, repeats: false) { _ in MainActor.assumeIsolated { m.cancelTracking() } }
+        RunLoop.main.add(t, forMode: .common)
+        defer { t.invalidate() }
+        let bas = Date(), y = pencere.convertPoint(fromScreen: NSPoint(x: hap.midX, y: hap.midY))
+        if let e = NSEvent.mouseEvent(with: .rightMouseDown, location: y, modifierFlags: [], timestamp: 0, windowNumber: pencere.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { pencere.sendEvent(e) }
+        return Date().timeIntervalSince(bas)
     }
 
     /// Geliştirme için: pencerenin o anki içeriğini dosyaya yazar.

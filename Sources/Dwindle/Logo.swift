@@ -43,16 +43,20 @@ struct Logo {
             return kaynak("com.google.GeminiMacOS").flatMap {
                 NSImage(contentsOfFile: "\($0)/AntigravityLogo.bundle/Assets.xcassets/logo_antigravity_color.imageset/logo_antigravity_color_3x.png")
             }.map { Logo(resim: $0) }
+        case .grok:
+            return nil
         }
     }
 
     static func uygulamadan(_ a: Ajan) -> Logo? {
-        let kimlik = switch a {
+        let kimlik: String? = switch a {
         case .claude: "com.anthropic.claudefordesktop"
         case .codex: "com.openai.codex"
         case .antigravity: "com.google.antigravity"
+        // Grok Build uygulaması hâlâ Cursor'ın simgesini taşıyor; Grok'u yanlış tanıtır.
+        case .grok: nil
         }
-        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: kimlik)
+        return kimlik.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
             .map { Logo(resim: NSWorkspace.shared.icon(forFile: $0.path), olcek: 1.22) }
     }
 
@@ -66,6 +70,7 @@ struct Logo {
         case .claude: "text.bubble.fill"
         case .codex: "chevron.left.forwardslash.chevron.right"
         case .antigravity: "paperplane.fill"
+        case .grok: "bolt.fill"
         }
     }
 }

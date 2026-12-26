@@ -4,8 +4,11 @@ import Foundation
 final class Depo: ObservableObject {
     @Published private(set) var olcumler: [Ajan: Olcum] = [:]
     @Published private(set) var hatalar: [Ajan: OkumaHatasi] = [:]
-    /// Yalnız bu Mac'te kurulu ajanlar gösterilir ve ölçülür.
+    /// Bu Mac'te kurulu ajanlar.
     @Published private(set) var kurulu: [Ajan] = []
+    let ayarlar: Ayarlar
+    /// Yalnız kurulu ve gizlenmemiş ajanlar gösterilir ve ölçülür.
+    var gorunen: [Ajan] { Ayarlar.gorunen(kurulu, gizli: ayarlar.gizli) }
     /// Kurulu ajanlar en az bir kez arandı.
     @Published private(set) var arandi = false
     /// Bütün ajanlar birden ölçülüyor (Yenile ya da açılış).
@@ -23,7 +26,8 @@ final class Depo: ObservableObject {
     private let acilis = Date()
     private var planli: [Ajan: Task<Void, Never>] = [:]
 
-    init() {
+    init(ayarlar: Ayarlar) {
+        self.ayarlar = ayarlar
         // Son ölçüm saklanır; açılışta kendi saatiyle, eskiyse eski olarak görünür.
         if let d = UserDefaults.standard.data(forKey: "olcumler"),
            let kayit = try? JSONDecoder().decode([Ajan: Olcum].self, from: d) {
@@ -37,7 +41,7 @@ final class Depo: ObservableObject {
         olculuyor = true
         defer { olculuyor = false }
         await kuruluBak()
-        await olc(kurulu)
+        await olc(gorunen)
     }
 
     private func kuruluBak() async {
@@ -54,7 +58,7 @@ final class Depo: ObservableObject {
     }
 
     private func vaktiGelen(_ enAz: (Ajan) -> TimeInterval) -> [Ajan] {
-        kurulu.filter { Date().timeIntervalSince(baslangic[$0] ?? .distantPast) >= max(enAz($0), Plan.aralik($0, hata: hataSayisi[$0] ?? 0)) - 3 }
+        gorunen.filter { Date().timeIntervalSince(baslangic[$0] ?? .distantPast) >= max(enAz($0), Plan.aralik($0, hata: hataSayisi[$0] ?? 0)) - 3 }
     }
 
     /// Hapa bakılınca: başka cihazdaki kullanım da görünsün. Sayılar yeni ölçüm gelene kadar durur.
@@ -68,7 +72,7 @@ final class Depo: ObservableObject {
     }
 
     private func planla(_ a: Ajan) {
-        guard kurulu.contains(a), planli[a] == nil, !durdurulan.contains(a) else { return }
+        guard gorunen.contains(a), planli[a] == nil, !durdurulan.contains(a) else { return }
         let sure = Plan.bekleme(a, sonOlcum: baslangic[a], hata: hataSayisi[a] ?? 0, simdi: Date())
         planli[a] = Task { [weak self] in
             try? await Task.sleep(for: .seconds(sure))
@@ -78,8 +82,10 @@ final class Depo: ObservableObject {
         }
     }
 
+    private static func kalanlar(_ o: Olcum) -> [Double?] { o.gruplar.flatMap { [$0.besSaat?.kalan, $0.hafta?.kalan] } }
+
     private func olc(_ ajanlar: [Ajan]) async {
-        let sira = ajanlar.filter { !durdurulan.contains($0) && !suren.contains($0) }
+        let sira = ajanlar.filter { gorunen.contains($0) && !durdurulan.contains($0) && !suren.contains($0) }
         let an = Date()
         for a in sira { suren.insert(a); baslangic[a] = an }
         await withTaskGroup(of: (Ajan, Result<Olcum, Error>).self) { grup in
@@ -92,7 +98,7 @@ final class Depo: ObservableObject {
                 suren.remove(a)
                 switch sonuc {
                 case .success(let o):
-                    if let e = olcumler[a], e.gruplar.map(\.besSaat?.kalan) != o.gruplar.map(\.besSaat?.kalan) { sonHareket[a] = Date() }
+                    if let e = olcumler[a], Self.kalanlar(e) != Self.kalanlar(o) { sonHareket[a] = Date() }
                     olcumler[a] = o
                     hatalar[a] = nil
                     hataSayisi[a] = nil

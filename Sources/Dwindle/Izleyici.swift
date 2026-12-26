@@ -9,12 +9,14 @@ final class Izleyici {
         (.codex, "/.codex/sessions"),
         (.antigravity, "/.gemini/antigravity/conversations"), (.antigravity, "/.gemini/antigravity/brain"),
         (.antigravity, "/.gemini/antigravity-cli/conversations"), (.antigravity, "/.gemini/antigravity-cli/brain"),
-        (.antigravity, "/.gemini/antigravity-ide/conversations"), (.antigravity, "/.gemini/antigravity-ide/brain")
+        (.antigravity, "/.gemini/antigravity-ide/conversations"), (.antigravity, "/.gemini/antigravity-ide/brain"),
+        (.grok, "/.grok/sessions"), (.grok, "/.grok/agent-host/sessions")
     ]
 
     static func ajan(_ yol: String, ev: String = NSHomeDirectory()) -> Ajan? {
         guard let a = klasorler.first(where: { yol.hasPrefix(ev + $0.1 + "/") })?.0 else { return nil }
         let uygun = yol.hasSuffix(".jsonl") || (a == .antigravity && (yol.hasSuffix(".db") || yol.hasSuffix(".db-wal")))
+            || (a == .grok && yol.hasSuffix("/usage.json"))
         return uygun ? a : nil
     }
 
@@ -54,10 +56,11 @@ struct Plan {
         hata > 0 ? min(900, 60 * pow(2, Double(hata))) : a == .claude ? 30 : 15
     }
     /// Başka cihazdaki kullanım için düzenli ölçüm: 2 dakikada bir, yarım saattir kullanılmayan ajanda 5 dakikada bir.
-    /// Kullanıcı kendi aralığını seçebilir (`defaults write … interval 30`); en az 30 saniye.
+    /// Kullanıcı ayarlardan kendi aralığını seçebilir; en az 30 saniye. Eksi değer düzenli ölçümü kapatır.
     /// Google sık sorgulamayı istemediğini söylediği için Antigravity en sık dakikada bir.
-    static func duzenli(_ a: Ajan, bosta: TimeInterval, secilen: Double = UserDefaults.standard.double(forKey: "interval"),
+    static func duzenli(_ a: Ajan, bosta: TimeInterval, secilen: Double = UserDefaults.standard.double(forKey: Ayarlar.aralikAnahtari),
                         azGuc: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) -> TimeInterval {
+        if secilen < 0 { return .infinity }
         guard secilen > 0 else { return bosta > 1800 ? 300 : 120 }
         return max(secilen, a == .antigravity || azGuc ? 60 : 30)
     }

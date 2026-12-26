@@ -1,7 +1,7 @@
 import Foundation
 
 enum Ajan: String, Codable, CaseIterable {
-    case claude = "Claude", codex = "Codex", antigravity = "Antigravity"
+    case claude = "Claude", codex = "Codex", antigravity = "Antigravity", grok = "Grok"
 }
 
 struct Pencere: Codable, Equatable {
@@ -20,6 +20,8 @@ struct Grup: Codable, Equatable {
     var ad: String?
     var besSaat: Pencere?
     var hafta: Pencere?
+    /// Uzun dönem hafta değil aydır (bazı Grok planları).
+    var aylik: Bool?
 }
 
 struct Olcum: Codable, Equatable {
@@ -156,6 +158,24 @@ enum Cozucu {
             if ad.contains("Gemini") { sonuc.insert(grup, at: 0) } else { sonuc.append(grup) }
         }
         return try olcum(sonuc, simdi)
+    }
+
+    /// `grok usage --json`: tek dönem verir, 5 saatlik limiti yoktur.
+    static func grok(_ cikti: String, simdi: Date) throws -> Olcum {
+        guard let kok = sozluk(cikti), kok["status"] as? String == "ok",
+              kok["partialFailure"] == nil || kok["partialFailure"] is NSNull,
+              let kullanilan = (kok["usedPercent"] as? NSNumber)?.doubleValue, (0 ... 100).contains(kullanilan),
+              let donem = kok["period"] as? String, ["weekly", "monthly"].contains(donem) else { throw OkumaHatasi.anlasilmadi }
+        let pencere = Pencere(kalan: 100 - kullanilan, yenilenme: (kok["resetsAt"] as? String).flatMap(isoTarih))
+        return try olcum([Grup(hafta: pencere, aylik: donem == "monthly" ? true : nil)], simdi)
+    }
+
+    /// Saniyenin kesri olsa da olmasa da okur.
+    private static func isoTarih(_ s: String) -> Date? {
+        if let t = ISO8601DateFormatter().date(from: s) { return t }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: s)
     }
 
     private static func olcum(_ gruplar: [Grup], _ simdi: Date) throws -> Olcum {

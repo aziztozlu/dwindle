@@ -48,6 +48,70 @@ final class Testler: XCTestCase {
         XCTAssertEqual(g[0].hafta?.yenilenme, t("2027-01-01T09:25:54Z"))
     }
 
+    func testGrok() throws {
+        func oku(_ c: String) throws -> Grup { try Cozucu.grok(c, simdi: simdi).gruplar[0] }
+        let g = try oku(#"{"status":"ok","plan":"Super","period":"weekly","usedPercent":68.31,"resetsAt":"2026-12-30T01:56:22Z","partialFailure":null}"#)
+        XCTAssertNil(g.besSaat)
+        XCTAssertNil(g.aylik)
+        XCTAssertEqual(g.hafta?.yuzde(simdi), 31)
+        XCTAssertEqual(g.hafta?.yenilenme, t("2026-12-30T01:56:22Z"))
+        XCTAssertEqual(try oku(#"{"status":"ok","period":"monthly","usedPercent":0}"#), Grup(hafta: .init(kalan: 100), aylik: true))
+        for kotu in [#"{"status":"modelEndpoint"}"#, #"{"status":"ok","period":"weekly","usedPercent":101}"#, #"{"status":"ok","period":"weekly"}"#,
+                     #"{"status":"ok","period":"weekly","usedPercent":12,"partialFailure":"stale"}"#, #"{"status":"ok","period":"daily","usedPercent":12}"#, ""] {
+            XCTAssertThrowsError(try oku(kotu), kotu)
+        }
+    }
+
+    @MainActor func testAyarlar() {
+        let ad = UUID().uuidString, k = UserDefaults(suiteName: ad)!
+        defer { k.removePersistentDomain(forName: ad) }
+        let a = Ayarlar(k), kurulu: [Ajan] = [.claude, .codex]
+        // Seçim yapılmamışken önceki sürümdeki gibi: siyah, otomatik, hepsi görünür.
+        XCTAssertTrue(a.koyu)
+        XCTAssertEqual(a.aralik, 0)
+        XCTAssertEqual(Ayarlar.gorunen(kurulu, gizli: a.gizli), kurulu)
+        XCTAssertTrue(a.degistir(.codex, kurulu: kurulu))
+        XCTAssertFalse(a.degistir(.claude, kurulu: kurulu)) // Görünen son araç gizlenmez.
+        a.gorunum = .sistem
+        a.aralik = -1
+        let b = Ayarlar(k)
+        XCTAssertEqual(b.gizli, [.codex])
+        XCTAssertEqual(b.aralik, -1)
+        XCTAssertFalse(b.koyu)
+        b.sistemKoyu = true
+        XCTAssertTrue(b.koyu)
+        // Görünen tek araç silinirse hap boş kalmaz; o durumda gizleme de doğru çalışır.
+        XCTAssertEqual(Ayarlar.gorunen([.codex], gizli: b.gizli), [.codex])
+        XCTAssertTrue(b.degistir(.codex, kurulu: kurulu))
+        XCTAssertEqual(b.gizli, [])
+    }
+
+    func testPaneldekiZamanKisadir() {
+        // Gece yarısını geçen yenilenme de sütuna sığsın diye yalnız saat yazar.
+        XCTAssertEqual(Bicim.kisa(simdi + 20 * 3600, simdi: simdi).count, 5)
+        XCTAssertTrue(Bicim.kisa(simdi - 20 * 3600, simdi: simdi).contains(":"))
+        XCTAssertFalse(Bicim.kisa(simdi - 2 * 86_400, simdi: simdi).contains(":"))
+    }
+
+    func testOzelAralik() {
+        XCTAssertEqual(OzelAralik(saniye: 180), OzelAralik(sayi: 3, dakika: true))
+        XCTAssertEqual(OzelAralik(saniye: 45), OzelAralik(sayi: 45, dakika: false))
+        XCTAssertEqual(OzelAralik(saniye: 9999).saniye, 600)
+        XCTAssertEqual(OzelAralik(sayi: 5, dakika: false).sinirli().sayi, 30)
+        XCTAssertEqual(OzelAralik(sayi: 45, dakika: true).digerBirim(), OzelAralik(sayi: 45, dakika: false))
+        XCTAssertEqual(OzelAralik(sayi: 3, dakika: true).digerBirim(), OzelAralik(sayi: 180, dakika: false))
+        XCTAssertEqual(OzelAralik(sayi: 90, dakika: false).digerBirim(), OzelAralik(sayi: 2, dakika: true))
+    }
+
+    func testAyarYerlesimi() {
+        for adet in 1 ... 4 {
+            let y = Yerlesim(.ayar, Array(repeating: BarDegeri(nil, simdi: simdi), count: adet))
+            XCTAssertGreaterThanOrEqual(y.boy.width, 440)
+            // Halkalar ortalanır.
+            XCTAssertEqual(y.hucreler[0].halka.minX, y.boy.width - y.hucreler[adet - 1].halka.maxX, accuracy: 0.01)
+        }
+    }
+
     func testBarDegeri() {
         func bar(_ bes: Pencere?, _ hafta: Pencere?, yas: TimeInterval = 0) -> BarDegeri {
             BarDegeri(Olcum(gruplar: [Grup(besSaat: bes, hafta: hafta)], zaman: simdi - yas), simdi: simdi)
@@ -92,8 +156,11 @@ final class Testler: XCTestCase {
         XCTAssertEqual(a("/.codex/sessions/2026/12/26/r.jsonl"), .codex)
         XCTAssertEqual(a("/.gemini/antigravity-cli/brain/x/.system_generated/logs/transcript.jsonl"), .antigravity)
         XCTAssertEqual(a("/.gemini/antigravity/conversations/x.db"), .antigravity)
+        XCTAssertEqual(a("/.grok/sessions/%2Fev/1/updates.jsonl"), .grok)
+        XCTAssertEqual(a("/.grok/agent-host/sessions/1/usage.json"), .grok)
         // Ölçümün kendi yazdıkları tetiklemez.
         XCTAssertNil(a("/.gemini/antigravity-cli/log/cli-1.log"))
+        XCTAssertNil(a("/.grok/logs/unified.jsonl"))
         XCTAssertNil(a("/.codex/state_5.sqlite-wal"))
         XCTAssertNil(a("/.claude/projects/p/memory/not.md"))
     }
@@ -111,6 +178,7 @@ final class Testler: XCTestCase {
         XCTAssertEqual(duzenli(.claude, 3600, 0), 300)
         XCTAssertEqual(duzenli(.claude, 3600, 30), 30)
         XCTAssertEqual(duzenli(.codex, 0, 5), 30)
+        XCTAssertEqual(duzenli(.codex, 0, -1), .infinity)
         XCTAssertEqual(duzenli(.antigravity, 0, 30), 60)
         XCTAssertEqual(duzenli(.codex, 0, 30, azGuc: true), 60)
     }
@@ -153,6 +221,7 @@ final class Testler: XCTestCase {
         let o = try Okuyucu.calistir("/usr/bin/env", [])
         XCTAssertTrue(o.contains("AGY_CLI_DISABLE_AUTO_UPDATE=true"))
         XCTAssertTrue(o.contains("DISABLE_AUTOUPDATER=1"))
+        XCTAssertTrue(o.contains("GROK_DISABLE_AUTOUPDATER=1"))
     }
 
     func testBaskasininYazabildigiKomutCalismaz() throws {
