@@ -56,6 +56,8 @@ It runs the agents' own commands. It sends no prompt to a model, and it does not
 
 The companies behind the agents have not reviewed or approved this app, and the regular measurements run on your own account. To choose your own interval in seconds, run `defaults write io.github.aziztozlu.dwindle interval 30` (30 is the shortest; Antigravity stays at 60 or more) and reopen Dwindle.
 
+**Antigravity:** Google's terms allow running its command-line tool without its interface, but they do not mention regular measurements like these. A reply on [Google's developer forum](https://discuss.ai.google.dev/t/policy-clarification-using-agy-p-usage-output-format-json-for-a-personal-local-dashboard-google-ai-pro/203369) says automated polling with `agy -p` is not supported on personal plans. Dwindle runs `agy usage --json` instead, but also on a timer. Google can suspend Antigravity access for breaking its [terms](https://antigravity.google/terms), so decide for yourself whether to use Dwindle with it.
+
 These commands belong to the agents and can change. If one does, that agent shows `–` or an old measurement until the app is fixed.
 
 ## Icons
