@@ -39,7 +39,7 @@ final class AdaPenceresi {
 
         var body: some View {
             TimelineView(.periodic(from: .now, by: 30)) { t in
-                AdaGorunumu(hal: model.hal, ajanlar: depo.gorunen, kurulu: depo.kurulu, tema: Tema(koyu: ayarlar.koyu), olcumler: depo.olcumler, hatalar: depo.hatalar, olculuyor: depo.olculuyor,
+                AdaGorunumu(hal: model.hal, ajanlar: depo.gorunen, kurulu: depo.kurulu, tema: Tema(koyu: ayarlar.koyu), uyari: ayarlar.uyari, olcumler: depo.olcumler, hatalar: depo.hatalar, olculuyor: depo.olculuyor,
                             simdi: t.date, arandi: depo.arandi, yenile: { Task { await depo.yenile() } },
                             ayarlar: ayarlar, ayarAc: { gec(.ayar) }, ayarKapat: { gec(.acik) }, aracDegistir: aracDegistir)
                     .shadow(color: .black.opacity(model.hal.genis ? 0.35 : 0), radius: 18, y: 8)
@@ -171,7 +171,7 @@ final class AdaPenceresi {
 
     private func boy(_ hal: Hal) -> CGSize {
         let ajanlar = hal == .ayar ? depo.kurulu : depo.gorunen
-        return Yerlesim(hal, ajanlar.map { BarDegeri(depo.olcumler[$0], simdi: Date()) }, adlar: ajanlar.contains { Logo.hepsi[$0] == nil }).boy
+        return Yerlesim(hal, ajanlar.map { BarDegeri(depo.olcumler[$0], simdi: Date(), uyari: depo.ayarlar.uyari) }, adlar: ajanlar.contains { Logo.hepsi[$0] == nil }).boy
     }
 
     private func adaYeri(_ hal: Hal) -> NSRect {

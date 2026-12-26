@@ -11,6 +11,7 @@ final class Ayarlar: ObservableObject {
     @Published private(set) var gizli: Set<Ajan> { didSet { kayit.set(gizli.map(\.rawValue).sorted(), forKey: "hidden") } }
     /// Düzenli ölçümün aralığı, saniye. 0 otomatik, eksi değer yalnız kullanınca ve bakınca.
     @Published var aralik: Double { didSet { kayit.set(aralik, forKey: Self.aralikAnahtari) } }
+    @Published var uyari: Uyari { didSet { kayit.set(uyari.sari, forKey: "yellow"); kayit.set(uyari.kirmizi, forKey: "red") } }
     /// Mac'in kendi görünümü; `gorunum` sistem iken kullanılır.
     @Published var sistemKoyu = false
 
@@ -22,6 +23,8 @@ final class Ayarlar: ObservableObject {
         gorunum = kayit.string(forKey: "appearance").flatMap(Gorunum.init) ?? .koyu
         gizli = Set((kayit.stringArray(forKey: "hidden") ?? []).compactMap(Ajan.init))
         aralik = kayit.double(forKey: Self.aralikAnahtari)
+        let v = Uyari()
+        uyari = Uyari(sari: kayit.object(forKey: "yellow") as? Int ?? v.sari, kirmizi: kayit.object(forKey: "red") as? Int ?? v.kirmizi)
     }
 
     var koyu: Bool { gorunum == .koyu || (gorunum == .sistem && sistemKoyu) }

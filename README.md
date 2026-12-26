@@ -12,7 +12,7 @@ I use several of these and wanted to see what was left without opening each one.
 
 - A small pill sits in the menu bar with one ring per agent. The fuller the ring, the more you have left.
 - Hover to see the numbers. Click to open the panel: the outer ring is the 5-hour limit, the inner ring is the weekly one.
-- At 10% or less the ring turns red and the number stays visible. If the weekly limit is that low, the pill shows it instead of the 5-hour one.
+- At 20% left the ring turns yellow. At 10% it turns red and the number stays visible. If the weekly limit is in the red, the pill shows it instead of the 5-hour one.
 - `?` means the measurement is more than 15 minutes old. `–` means there is no valid measurement.
 - An agent with only a weekly (or monthly) limit, like Grok, has a single ring.
 - Right-click for the last measurement time, settings, start at login and quit.
@@ -22,6 +22,7 @@ The button at the top left of the panel turns it into the settings:
 - **Tools:** click a ring to hide or show that agent. Hidden agents are not measured.
 - **Appearance:** follow the system, light or dark. It starts dark.
 - **Measure:** automatic, every 30 seconds, every minute, only after use and when you look, or your own interval from 30 seconds to 10 minutes.
+- **Warn at:** how much is left when the ring turns yellow and red, in steps of 5%. Either one can be turned off.
 
 Only the agents installed on your Mac are shown. For Antigravity it shows the limit of the Gemini models. The app speaks English, and Turkish when your Mac does.
 

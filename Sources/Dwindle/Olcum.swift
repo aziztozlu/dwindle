@@ -37,6 +37,41 @@ enum OkumaHatasi: Error, Equatable {
 
 // MARK: - Menü barında gösterilecek değer
 
+/// Kalan limit bu yüzdeye inince halka renk değiştirir. 0 o rengi kapatır.
+struct Uyari: Equatable {
+    enum Seviye { case sari, kirmizi }
+
+    var sari = 20
+    var kirmizi = 10
+
+    static let adim = 5, enCok = 50
+
+    init(sari: Int = 20, kirmizi: Int = 10) {
+        self.kirmizi = max(0, min(Self.enCok, kirmizi))
+        self.sari = max(0, min(Self.enCok, sari))
+        if self.sari <= self.kirmizi { self.sari = 0 }
+    }
+
+    func seviye(_ yuzde: Int?) -> Seviye? {
+        guard let yuzde else { return nil }
+        return kirmizi > 0 && yuzde <= kirmizi ? .kirmizi : sari > 0 && yuzde <= sari ? .sari : nil
+    }
+
+    /// Bir adım artırır ya da azaltır; sınırdaysa nil. Sarı hep kırmızının üstünde kalır:
+    /// kırmızı ona yetişirse sarı da yükselir, sarı kırmızıya inerse kapanır.
+    func degistir(_ s: Seviye, artir: Bool) -> Uyari? {
+        let eski = s == .sari ? sari : kirmizi
+        guard artir ? eski < Self.enCok : eski > 0 else { return nil }
+        let yeni = eski + (artir ? Self.adim : -Self.adim)
+        if s == .sari {
+            guard !artir || kirmizi < Self.enCok else { return nil }
+            return Uyari(sari: artir ? max(yeni, kirmizi + Self.adim) : yeni, kirmizi: kirmizi)
+        }
+        guard sari > 0, yeni >= sari else { return Uyari(sari: sari, kirmizi: yeni) }
+        return yeni < Self.enCok ? Uyari(sari: yeni + Self.adim, kirmizi: yeni) : nil
+    }
+}
+
 struct BarDegeri: Equatable {
     /// Halkanın doluluğu; bilinmiyorsa nil.
     var yuzde: Int?
@@ -44,14 +79,14 @@ struct BarDegeri: Equatable {
     var metin: String
     /// Ölçüm eski: soluk çizilir.
     var soluk = false
-    /// Az kaldı: dolu zeminde çizilir.
+    /// Kırmızı sınırın altında: sayı hap kapalıyken de görünür.
     var az = false
+    var seviye: Uyari.Seviye?
 
     static let eskimeSuresi: TimeInterval = 15 * 60
-    static let azSiniri = 10
 
-    /// 5 saatlik kalan gösterilir. Hafta %10'a inmiş ve daha düşükse asıl engel odur, o gösterilir; panel ikisini ayrı yazar.
-    init(_ olcum: Olcum?, simdi: Date) {
+    /// 5 saatlik kalan gösterilir. Hafta kırmızı sınıra inmiş ve daha düşükse asıl engel odur, o gösterilir; panel ikisini ayrı yazar.
+    init(_ olcum: Olcum?, simdi: Date, uyari: Uyari = Uyari()) {
         let grup = olcum?.gruplar.first
         let bes = grup?.besSaat?.yuzde(simdi)
         let hafta = grup?.hafta?.yuzde(simdi)
@@ -62,11 +97,12 @@ struct BarDegeri: Equatable {
         }
         let eski = simdi.timeIntervalSince(olcum.zaman) > Self.eskimeSuresi
         var deger = bes ?? hafta!
-        if let hafta, hafta <= Self.azSiniri, hafta < deger { deger = hafta }
+        if let hafta, uyari.seviye(hafta) == .kirmizi, hafta < deger { deger = hafta }
         yuzde = deger
         metin = Dil.yuzde(deger) + (eski ? "?" : "")
         soluk = eski
-        az = !eski && deger <= Self.azSiniri
+        seviye = eski ? nil : uyari.seviye(deger)
+        az = seviye == .kirmizi
     }
 }
 

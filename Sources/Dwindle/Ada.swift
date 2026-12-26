@@ -46,7 +46,7 @@ struct Yerlesim {
         CGSize(width: 24 + 116 * CGFloat(max(adet, 1)) + (adet == 0 ? 116 : 0), height: adet == 0 ? 76 : adlar ? 202 : 186)
     }
 
-    static func ayarBoyu(_ adet: Int) -> CGSize { CGSize(width: max(24 + 116 * CGFloat(adet), 440), height: 238) }
+    static func ayarBoyu(_ adet: Int) -> CGSize { CGSize(width: max(24 + 116 * CGFloat(adet), 440), height: 276) }
 
     /// Sütunların sol kenarı. Az araç varken ayar satırları sütunlardan geniştir; halkalar ortalanır.
     static func sol(_ hal: Hal, _ i: Int, _ adet: Int) -> CGFloat {
@@ -104,7 +104,7 @@ struct Yerlesim {
 
 /// Zemin ve sabit renkler. Hap, menü barının rengi ne olursa olsun kendi zemininde okunur.
 struct Tema {
-    let zemin, yazi, gri, soluk, icHalka, kirmizi, dugme, secili: Color
+    let zemin, yazi, gri, soluk, icHalka, kirmizi, sari, dugme, secili: Color
     /// Halkanın boş kısmı: dış, iç.
     let iz: (Color, Color)
     /// Açık zemin açık duvar kâğıdında kaybolmasın diye ince kenar.
@@ -115,13 +115,19 @@ struct Tema {
         self.koyu = koyu
         if koyu {
             zemin = .black; yazi = .white; gri = Color(white: 0.72); soluk = Color(white: 0.55); icHalka = Color(white: 0.6)
-            kirmizi = Color(red: 1, green: 0.4, blue: 0.35); dugme = Color(white: 0.17); secili = Color(white: 0.39)
+            kirmizi = Color(red: 1, green: 0.4, blue: 0.35); sari = Color(red: 1, green: 0.8, blue: 0.25); dugme = Color(white: 0.17); secili = Color(white: 0.39)
             iz = (.white.opacity(0.24), .white.opacity(0.16)); kenar = .clear
         } else {
             zemin = .white; yazi = Color(white: 0.115); gri = Color(white: 0.385); soluk = Color(white: 0.56); icHalka = Color(white: 0.525)
-            kirmizi = Color(red: 0.843, green: 0, blue: 0.082); dugme = Color(white: 0.89); secili = .white
+            kirmizi = Color(red: 0.843, green: 0, blue: 0.082); sari = Color(red: 0.62, green: 0.42, blue: 0); dugme = Color(white: 0.89); secili = .white
             iz = (.black.opacity(0.13), .black.opacity(0.09)); kenar = .black.opacity(0.3)
         }
+    }
+}
+
+extension Tema {
+    func renk(_ s: Uyari.Seviye?, yoksa: Color) -> Color {
+        switch s { case .kirmizi: kirmizi; case .sari: sari; case nil: yoksa }
     }
 }
 
@@ -132,6 +138,7 @@ struct AdaGorunumu: View {
     /// Ayarlarda gizli olanlar da görünür.
     var kurulu: [Ajan] = []
     var tema = Tema(koyu: true)
+    var uyari = Uyari()
     let olcumler: [Ajan: Olcum]
     var hatalar: [Ajan: OkumaHatasi] = [:]
     var olculuyor = false
@@ -150,7 +157,7 @@ struct AdaGorunumu: View {
     var body: some View {
         let ayar = hal == .ayar, acik = hal == .acik
         let liste = ayar ? kurulu : ajanlar
-        let degerler = liste.map { BarDegeri(olcumler[$0], simdi: simdi) }
+        let degerler = liste.map { BarDegeri(olcumler[$0], simdi: simdi, uyari: uyari) }
         // Sade simge tek başına tanınmaz; o zaman panelde adlar da yazar.
         let adlar = liste.contains { logolar[$0] == nil }
         let y = Yerlesim(hal, degerler, adlar: adlar)
@@ -162,10 +169,10 @@ struct AdaGorunumu: View {
                 let gizli = ayar && !ajanlar.contains(ajan)
                 // Kapalıyken barın değeri, açıkken dışta 5 saat. 5 saatlik limiti olmayan ajanda tek halka uzun dönemindir.
                 let tek = bes == nil, dis = hal.genis ? bes ?? hafta : d.yuzde
-                let disRenk: Color = d.soluk ? tema.soluk : (dis ?? 100) <= BarDegeri.azSiniri ? tema.kirmizi : tema.yazi
+                let disRenk: Color = d.soluk ? tema.soluk : tema.renk(uyari.seviye(dis), yoksa: tema.yazi)
                 ZStack {
                     halka(dis, renk: disRenk, kalinlik: hal.genis ? 5.5 : 2.2, zemin: tema.iz.0)
-                    halka(hafta, renk: (hafta ?? 100) <= BarDegeri.azSiniri ? tema.kirmizi : tema.icHalka, kalinlik: 4, zemin: tema.iz.1)
+                    halka(hafta, renk: tema.renk(uyari.seviye(hafta), yoksa: tema.icHalka), kalinlik: 4, zemin: tema.iz.1)
                         .padding(hal.genis ? 8 : 2)
                         .opacity(hal.genis && !tek ? 1 : 0)
                     Group {
@@ -186,7 +193,7 @@ struct AdaGorunumu: View {
                 .accessibilityHidden(true)
 
                 hapMetni(d.metin)
-                    .foregroundStyle(d.az ? tema.kirmizi : d.soluk ? tema.gri : tema.yazi)
+                    .foregroundStyle(d.soluk ? tema.gri : tema.renk(d.seviye, yoksa: tema.yazi))
                     .fixedSize()
                     .frame(height: y.boy.height > 30 ? 26 : y.boy.height)
                     .offset(x: h.metinX)
@@ -312,14 +319,14 @@ struct AdaGorunumu: View {
             if adlar { Text(ajan.rawValue).fontWeight(.medium).foregroundStyle(tema.yazi) }
             Text(ana.map { Dil.yuzde($0) + (eski ? "?" : "") } ?? "–")
                 .font(.system(size: 22, weight: .bold)).monospacedDigit()
-                .foregroundStyle(eski || ana == nil ? tema.gri : ana! <= BarDegeri.azSiniri ? tema.kirmizi : tema.yazi)
+                .foregroundStyle(eski || ana == nil ? tema.gri : tema.renk(uyari.seviye(ana), yoksa: tema.yazi))
             Text(altSatir)
             if tek {
                 Text(grup?.aylik == true ? Dil.sec("Monthly limit", "Aylık limit") : Dil.sec("Weekly limit", "Haftalık limit")).padding(.top, 5)
             } else {
                 HStack(spacing: 3) {
                     Text(Dil.sec("Week", "Hafta"))
-                    Text(hafta.map { Dil.yuzde($0) } ?? "–").foregroundStyle(eski ? tema.gri : (hafta ?? 100) <= BarDegeri.azSiniri ? tema.kirmizi : tema.yazi)
+                    Text(hafta.map { Dil.yuzde($0) } ?? "–").foregroundStyle(eski ? tema.gri : tema.renk(uyari.seviye(hafta), yoksa: tema.yazi))
                 }
                 .padding(.top, 5)
             }

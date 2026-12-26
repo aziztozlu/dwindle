@@ -93,6 +93,30 @@ final class Testler: XCTestCase {
         XCTAssertFalse(Bicim.kisa(simdi - 2 * 86_400, simdi: simdi).contains(":"))
     }
 
+    func testUyariSinirlari() {
+        let v = Uyari()
+        XCTAssertEqual([21, 20, 11, 10, 0].map { v.seviye($0) }, [nil, .sari, .sari, .kirmizi, .kirmizi])
+        XCTAssertNil(v.seviye(nil))
+        XCTAssertNil(Uyari(sari: 0, kirmizi: 0).seviye(0))
+        // Kırmızı sarıya yetişirse onu iter; sarı kırmızıya inerse kapanır, açılınca hemen üstünden başlar.
+        XCTAssertEqual(Uyari(sari: 15, kirmizi: 10).degistir(.kirmizi, artir: true), Uyari(sari: 20, kirmizi: 15))
+        XCTAssertEqual(Uyari(sari: 15, kirmizi: 10).degistir(.sari, artir: false), Uyari(sari: 0, kirmizi: 10))
+        XCTAssertEqual(Uyari(sari: 0, kirmizi: 10).degistir(.sari, artir: true), Uyari(sari: 15, kirmizi: 10))
+        XCTAssertNil(Uyari(sari: 50, kirmizi: 45).degistir(.kirmizi, artir: true))
+        XCTAssertNil(Uyari(sari: 0, kirmizi: 50).degistir(.sari, artir: true))
+        XCTAssertNil(Uyari(sari: 20, kirmizi: 0).degistir(.kirmizi, artir: false))
+
+        // Haptaki değer seçilen sınıra uyar; sarıda sayı kapalı hapta görünmez.
+        let o = Olcum(gruplar: [Grup(besSaat: .init(kalan: 60), hafta: .init(kalan: 25))], zaman: simdi)
+        XCTAssertEqual(BarDegeri(o, simdi: simdi).yuzde, 60)
+        let d = BarDegeri(o, simdi: simdi, uyari: Uyari(sari: 40, kirmizi: 30))
+        XCTAssertEqual(d.yuzde, 25)
+        XCTAssertTrue(d.az)
+        let s = BarDegeri(o, simdi: simdi, uyari: Uyari(sari: 0, kirmizi: 0))
+        XCTAssertNil(s.seviye)
+        XCTAssertEqual(BarDegeri(o, simdi: simdi, uyari: Uyari(sari: 50, kirmizi: 5)).az, false)
+    }
+
     func testOzelAralik() {
         XCTAssertEqual(OzelAralik(saniye: 180), OzelAralik(sayi: 3, dakika: true))
         XCTAssertEqual(OzelAralik(saniye: 45), OzelAralik(sayi: 45, dakika: false))

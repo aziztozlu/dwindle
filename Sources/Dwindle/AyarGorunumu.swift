@@ -48,6 +48,10 @@ struct AyarSatirlari: View {
                     }
                 }
             }
+            satir(Dil.sec("Warn at", "Uyarı")) {
+                sinir(.sari)
+                sinir(.kirmizi)
+            }
             Text(bilgi ?? aciklama)
                 .foregroundStyle(tema.gri)
                 .lineLimit(1).minimumScaleFactor(0.85)
@@ -88,6 +92,46 @@ struct AyarSatirlari: View {
         .help(ad)
         .accessibilityLabel(ad)
         .accessibilityAddTraits(secili ? .isSelected : [])
+    }
+
+    /// Rengin sınırı: eksi, yüzde, artı. Halkalar yeni sınırı hemen gösterir.
+    private func sinir(_ s: Uyari.Seviye) -> some View {
+        let deger = s == .sari ? ayarlar.uyari.sari : ayarlar.uyari.kirmizi
+        let ad = s == .sari ? Dil.sec("Yellow", "Sarı") : Dil.sec("Red", "Kırmızı")
+        let metin = deger == 0 ? Dil.sec("Off", "Kapalı") : Dil.yuzde(deger)
+        func degistir(_ artir: Bool) {
+            guard let yeni = ayarlar.uyari.degistir(s, artir: artir) else { return }
+            ayarlar.uyari = yeni
+            let v = s == .sari ? yeni.sari : yeni.kirmizi
+            bilgi = v == 0 ? Dil.sec("No \(ad.lowercased()) warning.", "\(ad) uyarı kapalı.")
+                : Dil.sec("\(ad) at \(Dil.yuzde(v)) left or less.", "\(ad): kalan \(Dil.yuzde(v)) ve altında.")
+        }
+        func adim(_ simge: String, artir: Bool) -> some View {
+            Button { degistir(artir) } label: {
+                Image(systemName: simge).font(.system(size: 10, weight: .semibold)).foregroundStyle(tema.yazi)
+                    .frame(width: 30, height: 26).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .opacity(ayarlar.uyari.degistir(s, artir: artir) == nil ? 0.35 : 1)
+        }
+        return HStack(spacing: 0) {
+            adim("minus", artir: false)
+            HStack(spacing: 6) {
+                Circle().fill(deger == 0 ? .clear : tema.renk(s, yoksa: tema.gri))
+                    .overlay(Circle().strokeBorder(tema.renk(s, yoksa: tema.gri), lineWidth: 1.5))
+                    .frame(width: 9, height: 9)
+                Text(metin).fontWeight(.medium).monospacedDigit().foregroundStyle(deger == 0 ? tema.gri : tema.yazi)
+                    .lineLimit(1).fixedSize()
+            }
+            .frame(maxWidth: .infinity)
+            adim("plus", artir: true)
+        }
+        .frame(maxWidth: .infinity).frame(height: 26)
+        .help(ad)
+        .accessibilityElement()
+        .accessibilityLabel(Dil.sec("\(ad) warning", "\(ad) uyarı"))
+        .accessibilityValue(metin)
+        .accessibilityAdjustableAction { degistir($0 == .increment) }
     }
 
     /// Açık görünümde şeritten ayrılsın diye ince kenarlı.
