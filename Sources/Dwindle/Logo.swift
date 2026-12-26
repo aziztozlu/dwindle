@@ -49,14 +49,13 @@ struct Logo {
     }
 
     static func uygulamadan(_ a: Ajan) -> Logo? {
-        let kimlik: String? = switch a {
+        let kimlik = switch a {
         case .claude: "com.anthropic.claudefordesktop"
         case .codex: "com.openai.codex"
         case .antigravity: "com.google.antigravity"
-        // Grok Build uygulaması hâlâ Cursor'ın simgesini taşıyor; Grok'u yanlış tanıtır.
-        case .grok: nil
+        case .grok: "com.todesktop.230313mzl4w4u92" // Grok Build (eski Cursor); küp onun kendi logosu
         }
-        return kimlik.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: kimlik)
             .map { Logo(resim: NSWorkspace.shared.icon(forFile: $0.path), olcek: 1.22) }
     }
 
