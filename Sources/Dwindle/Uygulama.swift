@@ -132,7 +132,7 @@ final class Uygulama: NSObject, NSApplicationDelegate {
 
     @objc private func hapiCiz() {
         let simdi = Date()
-        let cizici = ImageRenderer(content: AdaGorunumu(hal: .kapali, ajanlar: depo.gorunen, tema: Tema(koyu: ayarlar.koyu), olcumler: depo.olcumler, simdi: simdi))
+        let cizici = ImageRenderer(content: AdaGorunumu(hal: .kapali, ajanlar: depo.gorunen, tema: Tema(koyu: ayarlar.koyu), uyari: ayarlar.uyari, olcumler: depo.olcumler, simdi: simdi))
         cizici.scale = 2
         oge.button?.image = cizici.nsImage
         let ozet = depo.gorunen.map { a -> String in
@@ -230,10 +230,12 @@ final class Uygulama: NSObject, NSApplicationDelegate {
         sorunlu[.claude] = Olcum(gruplar: [Grup(besSaat: Pencere(kalan: 40), hafta: Pencere(kalan: 89))], zaman: simdi - 3600)
         sorunlu[.codex] = Olcum(gruplar: [Grup(besSaat: Pencere(kalan: 70), hafta: Pencere(kalan: 6))], zaman: simdi)
         sorunlu[.antigravity] = nil
+        let uyari: [Ajan: Olcum] = [.claude: olcum(18, 88, 2), .codex: olcum(8, 15, 1), .antigravity: olcum(94, 7, 4)]
         for (hal, ad) in [(Hal.kapali, "kapali"), (.ust, "ust"), (.acik, "acik")] {
             yaz(hal, ornek, ad)
             yaz(hal, ornek, ad + "-dort", Ajan.allCases)
             yaz(hal, sorunlu, ad + "-sorunlu")
+            yaz(hal, uyari, ad + "-uyari")
             yaz(hal, ornek, ad + "-sade", uc, [:])
             yaz(hal, ornek, ad + "-uygulama", Ajan.allCases, Dictionary(uniqueKeysWithValues: Ajan.allCases.compactMap { a in Logo.uygulamadan(a).map { (a, $0) } }))
             yaz(hal, ornek, ad + "-tek", [.codex], [:])
