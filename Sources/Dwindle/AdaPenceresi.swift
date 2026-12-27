@@ -62,6 +62,7 @@ final class AdaPenceresi {
     private var disTik: Any?
     private var kapanis: Task<Void, Never>?
     private var menuAcik = false
+    private var denenen: NSMenu?
 
     init(depo: Depo) {
         self.depo = depo
@@ -189,8 +190,9 @@ final class AdaPenceresi {
     func menuDene(_ sure: TimeInterval) -> TimeInterval {
         let asil = menu, m = asil()
         menu = { m }
-        defer { menu = asil }
-        let t = Timer(timeInterval: sure, repeats: false) { _ in MainActor.assumeIsolated { m.cancelTracking() } }
+        denenen = m
+        defer { menu = asil; denenen = nil }
+        let t = Timer(timeInterval: sure, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.denenen?.cancelTracking() } }
         RunLoop.main.add(t, forMode: .common)
         defer { t.invalidate() }
         let bas = Date(), y = pencere.convertPoint(fromScreen: NSPoint(x: hap.midX, y: hap.midY))
